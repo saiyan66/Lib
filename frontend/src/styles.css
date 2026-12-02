@@ -1,0 +1,86 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #192c25;
+  background: #f5f3eb;
+  line-height: 1.5;
+  font-synthesis: none;
+}
+
+body {
+  margin: 0;
+}
+
+.shell {
+  width: min(100% - 3rem, 52rem);
+  margin: clamp(3rem, 11vw, 8rem) auto;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  flex-wrap: wrap;
+  margin-bottom: 2rem;
+}
+
+h1 {
+  margin: 0;
+  font: 400 clamp(2.75rem, 7vw, 4.5rem) / 1.05 Georgia, serif;
+  letter-spacing: -0.045em;
+}
+
+a {
+  color: #285642;
+  text-underline-offset: 0.2em;
+}
+
+.status-card {
+  border: 1px solid #d9ddd2;
+  border-radius: 1rem;
+  background: #fffef9;
+  padding: clamp(1.25rem, 6vw, 2.5rem);
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0.75rem 0 1.5rem;
+}
+
+.status::before {
+  content: '';
+  flex: 0 0 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: #787d73;
+}
+
+.status[data-status='ready']::before {
+  background: #367851;
+}
+
+.status[data-status='unavailable']::before {
+  background: #a5402d;
+}
+
+button {
+  padding: 0.55rem 0.95rem;
+  border: 1px solid #285642;
+  border-radius: 0.45rem;
+  background: #285642;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
