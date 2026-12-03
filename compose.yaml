@@ -14,9 +14,12 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
+  migrate:
     build: ./backend
-    environment:
+    image: ${COMPOSE_PROJECT_NAME}-backend
+    pull_policy: build
+    command: ["alembic", "upgrade", "head"]
+    environment: &database_connection
       PGHOST: db
       PGPORT: "5432"
       PGDATABASE: ${POSTGRES_DB:-library}
@@ -25,6 +28,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  api:
+    image: ${COMPOSE_PROJECT_NAME}-backend
+    pull_policy: never
+    environment:
+      <<: *database_connection
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/ready', timeout=5).close()"]
       interval: 5s
