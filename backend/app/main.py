@@ -1,6 +1,8 @@
 import psycopg
 from fastapi import FastAPI, Response, status
 
+from app.auth.routes import router as auth_router
+
 app = FastAPI(
     title="Library 2.0",
     version="0.1.0",
@@ -9,6 +11,7 @@ app = FastAPI(
     redoc_url=None,
     swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
 )
+app.include_router(auth_router)
 
 
 @app.get("/api/health", tags=["Service status"])
