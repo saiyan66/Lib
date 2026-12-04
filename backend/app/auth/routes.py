@@ -52,6 +52,14 @@ def authenticate(email: str, password: str) -> User | None:
 
 @router.post(
     "/login",
+    description=(
+        "Sign in with an existing account. To create your first local account, run this "
+        "from the project directory and follow the password prompts.\n\n"
+        "```sh\n"
+        "docker compose exec api python -m app.auth.create_user reader@example.com\n"
+        "```\n\n"
+        "Submit the same email and password in the login request."
+    ),
     responses={
         401: {"description": "Invalid email or password"},
         503: {"description": "Database is unavailable"},
