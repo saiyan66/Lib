@@ -1,4 +1,4 @@
-# Digital Library
+# Lib2.0
 
 A Docker Compose scaffold for a library of digital notes and e-books. React and TypeScript provide the web client, FastAPI serves the API, and PostgreSQL provides persistent storage. The starter page checks the live connection from the browser through the API to PostgreSQL.
 
@@ -51,7 +51,7 @@ Open [interactive API docs](http://localhost:8080/api/docs), select `POST /api/v
 }
 ```
 
-A successful response is `200` and contains `access_token`, `token_type` set to `bearer`, and `expires_in` set to `900` seconds. The JWT identifies the account by its UUID. An unknown email, incorrect password, or inactive account returns `401` with the same message. The React status page remains the local homepage. The login screen is the next stage.
+A successful response is `200` and contains `access_token`, `token_type` set to `bearer`, and `expires_in` set to `900` seconds. The JWT identifies the account by its UUID. An unknown email, incorrect password, or inactive account returns `401` with the same message. The planned `GET /api/v1/auth/me` endpoint will verify a token and return the current account for the React login screen.
 
 ## Project layout
 
@@ -59,4 +59,4 @@ A successful response is `200` and contains `access_token`, `token_type` set to 
 - `backend/app/auth/` contains the user model, login endpoint, and account creation command.
 - `backend/alembic/` contains the database migration setup and schema revisions.
 - `compose.yaml` defines the web, API, database, and one-off migration services.
-- [Architecture and build order](docs/architecture.md) covers the stack decision and the planned features.
+- [Architecture and delivery phases](docs/architecture.md) covers the folder layout, next endpoint, and planned features.

@@ -1,25 +1,18 @@
-import os
-from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-import jwt
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, SecretStr
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.auth.credentials import MAX_PASSWORD_LENGTH, AccountEmail, password_hasher
+from app.auth.dependencies import get_current_user
 from app.auth.models import User
+from app.auth.tokens import ACCESS_TOKEN_SECONDS, issue_access_token
 from app.database import engine
 
-JWT_SECRET = os.environ.get("JWT_SECRET", "")
-if len(JWT_SECRET.encode("utf-8")) < 32:
-    raise RuntimeError("Set JWT_SECRET to a random signing key of at least 32 bytes")
-
-ACCESS_TOKEN_SECONDS = 15 * 60
-JWT_ISSUER = "digital-library"
-JWT_AUDIENCE = "digital-library-api"
 DUMMY_PASSWORD_HASH = password_hasher.hash("unused fallback for missing accounts")
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
@@ -34,6 +27,11 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
+
+
+class CurrentAccount(BaseModel):
+    id: UUID
+    email: str
 
 
 def authenticate(email: str, password: str) -> User | None:
@@ -74,17 +72,25 @@ def login(credentials: LoginRequest, response: Response) -> TokenResponse:
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
 
-    issued_at = datetime.now(UTC)
-    access_token = jwt.encode(
-        {
-            "sub": str(user.id),
-            "iss": JWT_ISSUER,
-            "aud": JWT_AUDIENCE,
-            "iat": issued_at,
-            "exp": issued_at + timedelta(seconds=ACCESS_TOKEN_SECONDS),
-        },
-        JWT_SECRET,
-        algorithm="HS256",
-    )
     response.headers["Cache-Control"] = "no-store"
-    return TokenResponse(access_token=access_token, expires_in=ACCESS_TOKEN_SECONDS)
+    return TokenResponse(
+        access_token=issue_access_token(user.id),
+        expires_in=ACCESS_TOKEN_SECONDS,
+    )
+
+
+@router.get(
+    "/me",
+    summary="Get the signed-in account",
+    description="Use the access_token from login in Swagger's Authorize dialog.",
+    responses={
+        401: {"description": "Invalid or missing access token"},
+        503: {"description": "Database is unavailable"},
+    },
+)
+def get_me(
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+) -> CurrentAccount:
+    response.headers["Cache-Control"] = "no-store"
+    return CurrentAccount(id=user.id, email=user.email)
