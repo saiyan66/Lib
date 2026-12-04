@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SignIn } from './features/auth/SignIn';
 
 const statusMessages = {
   checking: 'Checking the API and database…',
@@ -47,9 +48,10 @@ export function App() {
   return (
     <main className="shell">
       <header className="heading">
-        <h1>Digital Library</h1>
+        <h1>Libby</h1>
         <a href="/api/docs">API documentation</a>
       </header>
+      <SignIn />
       <section className="status-card" aria-labelledby="service-status">
         <h2 id="service-status">Service status</h2>
         <p className="status" data-status={status} role="status">
