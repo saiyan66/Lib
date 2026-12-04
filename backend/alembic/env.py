@@ -1,9 +1,10 @@
 from alembic import context
 
-from app.auth.models import User
-from app.database import engine
+from app.auth import models as auth_models  # Register the users table.
+from app.catalog import models as catalog_models  # Register the documents table.
+from app.database import Base, engine
 
-target_metadata = User.metadata
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:

@@ -8,7 +8,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.auth.credentials import MAX_PASSWORD_LENGTH, AccountEmail, password_hasher
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import AuthenticatedAccount, get_current_user
 from app.auth.models import User
 from app.auth.tokens import ACCESS_TOKEN_SECONDS, issue_access_token
 from app.database import engine
@@ -90,7 +90,7 @@ def login(credentials: LoginRequest, response: Response) -> TokenResponse:
 )
 def get_me(
     response: Response,
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[AuthenticatedAccount, Depends(get_current_user)],
 ) -> CurrentAccount:
     response.headers["Cache-Control"] = "no-store"
     return CurrentAccount(id=user.id, email=user.email)

@@ -1,8 +1,11 @@
+from dataclasses import dataclass
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
@@ -13,9 +16,15 @@ from app.database import engine
 bearer_scheme = HTTPBearer(bearerFormat="JWT", auto_error=False)
 
 
+@dataclass(frozen=True, slots=True)
+class AuthenticatedAccount:
+    id: UUID
+    email: str
+
+
 def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
-) -> User:
+) -> AuthenticatedAccount:
     unauthorized = HTTPException(
         status.HTTP_401_UNAUTHORIZED,
         "Invalid or missing access token",
@@ -31,11 +40,14 @@ def get_current_user(
 
     try:
         with Session(engine) as session:
-            user = session.get(User, user_id)
+            account = session.execute(
+                select(User.id, User.email).where(User.id == user_id, User.is_active)
+            ).one_or_none()
     except (OperationalError, TimeoutError) as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
 
-    if user is None or not user.is_active:
+    if account is None:
         raise unauthorized
 
-    return user
+    account_id, email = account
+    return AuthenticatedAccount(id=account_id, email=email)
