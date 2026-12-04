@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AuthError, signIn, type AuthSession } from './api';
 import { CreateAccount } from './CreateAccount';
+import { GoogleSignIn } from './GoogleSignIn';
 
 export function SignIn() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -123,6 +124,7 @@ export function SignIn() {
               {pending ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
+          {!pending && <GoogleSignIn onSignedIn={setSession} />}
           {!showCreateAccountInAlert && (
             <p>
               <button type="button" className="auth-switch" disabled={pending} onClick={openRegistration}>

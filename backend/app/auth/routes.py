@@ -4,21 +4,23 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, SecretStr
 from sqlalchemy import select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
-from app.auth.credentials import MAX_PASSWORD_LENGTH, AccountEmail, password_hasher
+from app.auth.accounts import AccountAlreadyExistsError, create_account
+from app.auth.credentials import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, AccountEmail, password_hasher
 from app.auth.dependencies import AuthenticatedAccount, get_current_user
 from app.auth.models import User
 from app.auth.tokens import ACCESS_TOKEN_SECONDS, issue_access_token
+from app.auth.validation import AuthRoute
 from app.database import engine
 
 DUMMY_PASSWORD_HASH = password_hasher.hash("unused fallback for missing accounts")
 
-router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
+router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"], route_class=AuthRoute)
 
 
-class LoginRequest(BaseModel):
+class CredentialsRequest(BaseModel):
     email: AccountEmail
     password: SecretStr
 
@@ -42,28 +44,49 @@ def authenticate(email: str, password: str) -> User | None:
         user = session.scalar(select(User).where(User.email == email))
 
     # Verify a hash even for unknown accounts to keep the failure paths similar.
-    stored_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
-    if password_hasher.verify(password, stored_hash) and user and user.is_active:
+    stored_hash = user.password_hash if user else None
+    if password_hasher.verify(password, stored_hash or DUMMY_PASSWORD_HASH) and user and stored_hash and user.is_active:
         return user
     return None
 
 
 @router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an account",
+    responses={
+        409: {"description": "An account already exists for this email"},
+        503: {"description": "Database is unavailable"},
+    },
+)
+def register(credentials: CredentialsRequest, response: Response) -> CurrentAccount:
+    password = credentials.password.get_secret_value()
+    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"Use a password of {MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} characters.",
+        )
+
+    try:
+        user_id = create_account(credentials.email, password)
+    except AccountAlreadyExistsError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account already exists for this email.") from error
+    except (OperationalError, TimeoutError) as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+
+    response.headers["Cache-Control"] = "no-store"
+    return CurrentAccount(id=user_id, email=credentials.email)
+
+
+@router.post(
     "/login",
-    description=(
-        "Sign in with an existing account. To create your first local account, run this "
-        "from the project directory and follow the password prompts.\n\n"
-        "```sh\n"
-        "docker compose exec api python -m app.auth.create_user reader@example.com\n"
-        "```\n\n"
-        "Submit the same email and password in the login request."
-    ),
+    description="Sign in with an existing account. To create one, use POST /api/v1/auth/register.",
     responses={
         401: {"description": "Invalid email or password"},
         503: {"description": "Database is unavailable"},
     },
 )
-def login(credentials: LoginRequest, response: Response) -> TokenResponse:
+def login(credentials: CredentialsRequest, response: Response) -> TokenResponse:
     try:
         user = authenticate(credentials.email, credentials.password.get_secret_value())
     except OperationalError as error:

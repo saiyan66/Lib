@@ -69,6 +69,10 @@ a {
   justify-self: start;
 }
 
+.google-sign-in-button:not(:empty) {
+  margin-top: 1rem;
+}
+
 .sign-in-error {
   margin: 1rem 0;
   padding: 0.65rem 0.8rem;

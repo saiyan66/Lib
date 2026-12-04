@@ -57,6 +57,14 @@ A successful login is `200` and contains `access_token`, `token_type` set to `be
 
 In Swagger, copy `access_token`, click **Authorize**, and paste the token into the value field. Then execute `GET /api/v1/auth/me`. Swagger sends `Authorization: Bearer <access_token>`, and FastAPI verifies the token and looks up the active account in PostgreSQL. Expect `200` with your `id` and `email`, or `401` if the token is missing or has expired.
 
+## Sign in with Google
+
+Create or select a **Web application** client in the [Google Auth Platform console](https://console.cloud.google.com/auth/clients). Add `http://localhost` and `http://localhost:8080` as authorized JavaScript origins for local development. Use the actual port if `WEB_PORT` differs. Copy the public client ID into `GOOGLE_CLIENT_ID` in `.env`, start Compose, and open the app at that same `localhost` origin. [Google client setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+
+**Continue with Google** creates an account for a new Google identity and signs returning users in. If the email already belongs to an account, use its original sign-in method. The Google button appears when a client ID is configured.
+
+Alembic revision `0003_add_google_signin` adds account identities and short-lived sign-in challenges. Its downgrade stops if Google-only accounts exist so those users keep their sign-in method.
+
 ## Browse the catalogue
 
 After authorizing in Swagger, run `GET /api/v1/documents`. Every signed-in reader sees the same published titles. Each item has `id`, `title`, and `kind` (`note` or `ebook`). Results are ordered by title and then UUID. Pass `limit` from 1 to 100 (default 20) and use the returned `next_offset` as `offset` for the next page. A new library returns `{"items": [], "next_offset": null}`.
