@@ -2,19 +2,14 @@ import argparse
 import sys
 from getpass import getpass
 
-from psycopg.errors import UniqueViolation
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
+from app.auth.accounts import AccountAlreadyExistsError, create_account
 from app.auth.credentials import (
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
     AccountEmail,
-    password_hasher,
 )
-from app.auth.models import User
-from app.database import engine
 
 
 def main() -> None:
@@ -36,14 +31,10 @@ def main() -> None:
     if password != getpass("Confirm password: "):
         parser.error("Passwords do not match")
 
-    with Session(engine) as session:
-        session.add(User(email=email, password_hash=password_hasher.hash(password)))
-        try:
-            session.commit()
-        except IntegrityError as error:
-            if not isinstance(error.orig, UniqueViolation):
-                raise
-            parser.error("An account already exists for that email address")
+    try:
+        create_account(email, password)
+    except AccountAlreadyExistsError:
+        parser.error("An account already exists for that email address")
 
     print(f"Created account for {email}")
 

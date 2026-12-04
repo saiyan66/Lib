@@ -70,7 +70,16 @@ a {
 }
 
 .sign-in-error {
+  margin: 1rem 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #e5bdb0;
+  border-radius: 0.45rem;
+  background: #fff4ef;
   color: #8c3021;
+}
+
+.sign-in-error p {
+  margin: 0;
 }
 
 .account-email {
@@ -118,4 +127,13 @@ button {
 button:disabled {
   opacity: 0.65;
   cursor: default;
+}
+
+.auth-switch {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #285642;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }

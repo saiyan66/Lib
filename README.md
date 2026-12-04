@@ -1,6 +1,6 @@
 # Libby
 
-A Docker Compose scaffold for a library of digital notes and e-books. React and TypeScript provide the web client, FastAPI serves the API, and PostgreSQL provides persistent storage. The starter page checks the live connection from the browser through the API to PostgreSQL.
+A Docker Compose scaffold for a library of digital notes and e-books. React and TypeScript provide the web client, FastAPI serves the API, and PostgreSQL provides persistent storage. The web app supports sign-in and shows the API and database status.
 
 ## Run locally
 
@@ -34,15 +34,17 @@ docker compose down
 
 `docker compose down` stops the stack and keeps the named PostgreSQL volume. Run `docker compose up --build --wait` again after changing the application code.
 
-## Try the login API
+## Create an account and sign in
 
-Create an account using the terminal. The command prompts for a password and stores an Argon2id hash.
+Open the [web app](http://localhost:8080) and select **Create account**. Enter your email and confirm your password. Once the account is created, sign in with those credentials. The browser uses the login token to fetch the current account from `/me`. The session lives in memory, so signing out, reloading, or reaching the token's expiry returns you to the sign-in form.
+
+You can also create an account using the terminal. Both methods use the same password policy and store an Argon2id hash.
 
 ```sh
 docker compose exec api python -m app.auth.create_user reader@example.com
 ```
 
-Open [interactive API docs](http://localhost:8080/api/docs), select `POST /api/v1/auth/login`, and enter the account details. The request accepts JSON.
+In the [interactive API docs](http://localhost:8080/api/docs), `POST /api/v1/auth/register` creates the account and returns `201` with its `id` and `email`. An existing email returns `409`. Submit your credentials to `POST /api/v1/auth/login` to get a token. Both requests accept JSON.
 
 ```json
 {
@@ -51,7 +53,7 @@ Open [interactive API docs](http://localhost:8080/api/docs), select `POST /api/v
 }
 ```
 
-A successful response is `200` and contains `access_token`, `token_type` set to `bearer`, and `expires_in` set to `900` seconds. The JWT identifies the account by its UUID. An unknown email, incorrect password, or inactive account returns `401` with the same message.
+A successful login is `200` and contains `access_token`, `token_type` set to `bearer`, and `expires_in` set to `900` seconds. The JWT identifies the account by its UUID. An unknown email, incorrect password, or inactive account returns `401` with the same message. The browser shows an alert with a **Create account** action.
 
 In Swagger, copy `access_token`, click **Authorize**, and paste the token into the value field. Then execute `GET /api/v1/auth/me`. Swagger sends `Authorization: Bearer <access_token>`, and FastAPI verifies the token and looks up the active account in PostgreSQL. Expect `200` with your `id` and `email`, or `401` if the token is missing or has expired.
 
@@ -71,8 +73,8 @@ docker compose -p library-catalogue-test down --volumes
 
 ## Project layout
 
-- `frontend/` contains the React status page, its Vite build, and the Nginx configuration.
-- `backend/app/auth/` contains the user model, login and current-account endpoints, JWT validation, and account creation command.
+- `frontend/` contains the React app, its Vite build, and the Nginx configuration. The sign-in screen and its API calls live in `frontend/src/features/auth/`.
+- `backend/app/auth/` contains registration, login, and current-account endpoints, plus JWT validation and terminal account creation.
 - `backend/app/catalog/` contains the document model and catalogue list endpoint.
 - `backend/alembic/` contains the database migration setup and schema revisions.
 - `compose.yaml` defines the web, API, database, and one-off migration services.
