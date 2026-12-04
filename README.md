@@ -1,4 +1,4 @@
-# Digital Library
+# Libby
 
 A Docker Compose scaffold for a library of digital notes and e-books. React and TypeScript provide the web client, FastAPI serves the API, and PostgreSQL provides persistent storage. The starter page checks the live connection from the browser through the API to PostgreSQL.
 
@@ -36,7 +36,7 @@ docker compose down
 
 ## Try the login API
 
-Create an account using the terminal. The command prompts for a password of 15 to 128 characters and stores an Argon2id hash.
+Create an account using the terminal. The command prompts for a password and stores an Argon2id hash.
 
 ```sh
 docker compose exec api python -m app.auth.create_user reader@example.com
@@ -51,12 +51,29 @@ Open [interactive API docs](http://localhost:8080/api/docs), select `POST /api/v
 }
 ```
 
-A successful response is `200` and contains `access_token`, `token_type` set to `bearer`, and `expires_in` set to `900` seconds. The JWT identifies the account by its UUID. An unknown email, incorrect password, or inactive account returns `401` with the same message. The React status page remains the local homepage. The login screen is the next stage.
+A successful response is `200` and contains `access_token`, `token_type` set to `bearer`, and `expires_in` set to `900` seconds. The JWT identifies the account by its UUID. An unknown email, incorrect password, or inactive account returns `401` with the same message.
+
+In Swagger, copy `access_token`, click **Authorize**, and paste the token into the value field. Then execute `GET /api/v1/auth/me`. Swagger sends `Authorization: Bearer <access_token>`, and FastAPI verifies the token and looks up the active account in PostgreSQL. Expect `200` with your `id` and `email`, or `401` if the token is missing or has expired.
+
+## Browse the catalogue
+
+After authorizing in Swagger, run `GET /api/v1/documents`. Every signed-in reader sees the same published titles. Each item has `id`, `title`, and `kind` (`note` or `ebook`). Results are ordered by title and then UUID. Pass `limit` from 1 to 100 (default 20) and use the returned `next_offset` as `offset` for the next page. A new library returns `{"items": [], "next_offset": null}`.
+
+Run the catalogue integration tests from a separate PowerShell window. The Compose project below uses a dedicated test database and fixture records.
+
+```powershell
+$env:WEB_PORT = '18084'
+$env:POSTGRES_DB = 'library_catalogue_test'
+docker compose -p library-catalogue-test up --build --wait
+Get-Content -Raw backend/tests/test_catalogue.py | docker compose -p library-catalogue-test exec -T api python - -v
+docker compose -p library-catalogue-test down --volumes
+```
 
 ## Project layout
 
 - `frontend/` contains the React status page, its Vite build, and the Nginx configuration.
-- `backend/app/auth/` contains the user model, login endpoint, and account creation command.
+- `backend/app/auth/` contains the user model, login and current-account endpoints, JWT validation, and account creation command.
+- `backend/app/catalog/` contains the document model and catalogue list endpoint.
 - `backend/alembic/` contains the database migration setup and schema revisions.
 - `compose.yaml` defines the web, API, database, and one-off migration services.
-- [Architecture and build order](docs/architecture.md) covers the stack decision and the planned features.
+- [Architecture and delivery phases](docs/architecture.md) covers the folder layout, next endpoint, and planned features.
