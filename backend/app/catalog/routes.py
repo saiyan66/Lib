@@ -13,6 +13,7 @@ from app.database import engine
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Catalogue"])
 MAX_OFFSET = 2**63 - 1  # PostgreSQL accepts offsets as signed 64-bit integers.
+PUBLISHED_DOCUMENTS = select(Document.id, Document.title, Document.kind).where(Document.is_published)
 
 
 class DocumentSummary(BaseModel):
@@ -41,23 +42,48 @@ def list_documents(
     offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
 ) -> DocumentPage:
     statement = (
-        select(Document.id, Document.title, Document.kind)
-        .where(Document.is_published)
+        PUBLISHED_DOCUMENTS
         .order_by(Document.title, Document.id)
         .offset(offset)
         .limit(limit + 1)
     )
     try:
         with Session(engine) as session:
-            rows = session.execute(statement).all()
+            rows = session.execute(statement).mappings().all()
     except (OperationalError, TimeoutError) as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
 
     response.headers["Cache-Control"] = "no-store"
     return DocumentPage(
-        items=[
-            DocumentSummary(id=document_id, title=title, kind=kind)
-            for document_id, title, kind in rows[:limit]
-        ],
+        items=[DocumentSummary.model_validate(row) for row in rows[:limit]],
         next_offset=offset + limit if len(rows) > limit else None,
     )
+
+
+@router.get(
+    "/{document_id}",
+    dependencies=[Depends(get_current_user)],
+    summary="Get published document metadata",
+    responses={
+        401: {"description": "Invalid or missing access token"},
+        404: {"description": "Document not found"},
+        503: {"description": "Database is unavailable"},
+    },
+)
+def get_document(document_id: UUID, response: Response) -> DocumentSummary:
+    statement = PUBLISHED_DOCUMENTS.where(Document.id == document_id)
+    try:
+        with Session(engine) as session:
+            row = session.execute(statement).mappings().one_or_none()
+    except (OperationalError, TimeoutError) as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+
+    if row is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "Document not found",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    response.headers["Cache-Control"] = "no-store"
+    return DocumentSummary.model_validate(row)
