@@ -47,12 +47,12 @@ export function App() {
 
   return (
     <main className="shell">
-      <header className="heading">
+      {/* <header className="heading">
         <h1>Libby</h1>
         <a href="/api/docs">API documentation</a>
-      </header>
+      </header> */}
       <SignIn />
-      <section className="status-card" aria-labelledby="service-status">
+      {/* <section className="status-card" aria-labelledby="service-status">
         <h2 id="service-status">Service status</h2>
         <p className="status" data-status={status} role="status">
           {statusMessages[status]}
@@ -60,7 +60,7 @@ export function App() {
         <button type="button" disabled={status === 'checking'} onClick={retry}>
           Check again
         </button>
-      </section>
+      </section> */}
     </main>
   );
 }

@@ -65,9 +65,35 @@ Create or select a **Web application** client in the [Google Auth Platform conso
 
 Alembic revision `0003_add_google_signin` adds account identities and short-lived sign-in challenges. Its downgrade stops if Google-only accounts exist so those users keep their sign-in method.
 
+## Grant admin access
+
+Existing accounts and new sign-ups start as `member`. To promote an active account, copy its `id` from `GET /api/v1/auth/me` and run this command from the host terminal with access to Compose. Replace `ACCOUNT_UUID` with that ID.
+
+```sh
+docker compose exec api python -m app.auth.grant_admin ACCOUNT_UUID
+```
+
+The command can be repeated safely. Routes that use the `require_admin` dependency check the current role in PostgreSQL and return `403` for a signed-in member. A grant takes effect on the next protected request with a valid token. Alembic revision `0004_add_account_roles` adds the role column and its constraints. Downgrading that revision removes stored role assignments.
+
+## Upload a draft PDF
+
+Sign in as an administrator and authorize the token in [Swagger](http://localhost:8080/api/docs). Execute `POST /api/v1/documents` with a `title`, a `kind` of `note` or `ebook`, and a readable, unencrypted PDF up to 10 MiB. Set the `Idempotency-Key` header to a new UUID for each new document. In PowerShell, `[guid]::NewGuid()` generates one.
+
+A successful `201` returns the draft document ID and its first version ID. The draft stays out of the reader catalogue until publication. Retry an interrupted upload with the same key, title, kind, and file to resume the same version. A different payload using that key returns `409`.
+
+PostgreSQL stores the draft, uploader, size, checksum, and private object key. The `storage` service runs SeaweedFS on a separate Docker network with no host port. The `document_data` volume preserves the PDFs. `.env.example` shows the local bucket and credential settings. [SeaweedFS S3 quick start](https://github.com/seaweedfs/seaweedfs#quick-start)
+
+An interrupted upload can leave a pending version in `document_versions` with `stored_at` unset. The command below checks the stored object against the reservation and confirms the version when they match. When the object is still missing, retry the original upload.
+
+```sh
+docker compose exec api python -m app.catalog.reconcile_upload VERSION_UUID
+```
+
 ## Browse the catalogue
 
 After authorizing in Swagger, run `GET /api/v1/documents`. Every signed-in reader sees the same published titles. Each item has `id`, `title`, and `kind` (`note` or `ebook`). Results are ordered by title and then UUID. Pass `limit` from 1 to 100 (default 20) and use the returned `next_offset` as `offset` for the next page. A new library returns `{"items": [], "next_offset": null}`.
+
+Copy an `id` from the list into `GET /api/v1/documents/{document_id}` to fetch that document's metadata. A published document returns `200` with `id`, `title`, and `kind`. Draft and missing documents both return `404`. Requests without a valid session return `401`, and a malformed UUID returns `422` for a signed-in reader.
 
 Run the catalogue integration tests from a separate PowerShell window. The Compose project below uses a dedicated test database and fixture records.
 
@@ -83,7 +109,7 @@ docker compose -p library-catalogue-test down --volumes
 
 - `frontend/` contains the React app, its Vite build, and the Nginx configuration. The sign-in screen and its API calls live in `frontend/src/features/auth/`.
 - `backend/app/auth/` contains registration, login, and current-account endpoints, plus JWT validation and terminal account creation.
-- `backend/app/catalog/` contains the document model and catalogue list endpoint.
+- `backend/app/catalog/` contains the document model and catalogue list and detail endpoints.
 - `backend/alembic/` contains the database migration setup and schema revisions.
 - `compose.yaml` defines the web, API, database, and one-off migration services.
 - [Architecture and delivery phases](docs/architecture.md) covers the folder layout, next endpoint, and planned features.

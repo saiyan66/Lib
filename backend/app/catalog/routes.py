@@ -1,14 +1,16 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile, status
+from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import AuthenticatedAccount, get_current_user, require_admin
 from app.catalog.models import Document, DocumentKind
+from app.catalog.storage import StorageUnavailable
+from app.catalog.uploads import finish_upload, reserve_upload, validate_pdf
 from app.database import engine
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Catalogue"])
@@ -25,6 +27,49 @@ class DocumentSummary(BaseModel):
 class DocumentPage(BaseModel):
     items: list[DocumentSummary]
     next_offset: int | None
+
+
+class UploadedDocument(DocumentSummary):
+    version_id: UUID
+    is_published: bool
+
+
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload a draft PDF as an administrator",
+    responses={
+        401: {"description": "Invalid or missing access token"},
+        403: {"description": "Admin access required"},
+        409: {"description": "Idempotency-Key already used for different content"},
+        413: {"description": "PDF is larger than 10 MiB"},
+        415: {"description": "File is not an application/pdf upload"},
+        503: {"description": "Database or document storage is unavailable"},
+    },
+)
+def upload_document(
+    response: Response,
+    admin: Annotated[AuthenticatedAccount, Depends(require_admin)],
+    request_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+    title: Annotated[str, Form(), StringConstraints(strip_whitespace=True, min_length=1, max_length=255, pattern=r"^[^\x00]+$")],
+    kind: Annotated[DocumentKind, Form()],
+    file: Annotated[UploadFile, File()],
+) -> UploadedDocument:
+    size, checksum = validate_pdf(file)
+    try:
+        document, version_id = reserve_upload(admin.id, request_key, title, kind, size, checksum)
+        if not finish_upload(version_id, file.file):
+            raise StorageUnavailable("Reserved version disappeared")
+    except (OperationalError, TimeoutError) as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+    except StorageUnavailable as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Document storage unavailable. Retry with the same key.") from error
+
+    response.headers["Cache-Control"] = "no-store"
+    return UploadedDocument(
+        id=document.id, title=document.title, kind=document.kind,
+        version_id=version_id, is_published=document.is_published,
+    )
 
 
 @router.get(

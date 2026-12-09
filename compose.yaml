@@ -36,14 +36,32 @@ services:
       <<: *database_connection
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      DOCUMENT_BUCKET: ${DOCUMENT_BUCKET:-libby-documents}
+      DOCUMENT_STORAGE_ENDPOINT: http://storage:8333
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-libby-local}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:-libby-local-document-storage}
     depends_on:
       migrate:
         condition: service_completed_successfully
+      storage:
+        condition: service_started
+    networks: [default, document_storage]
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/ready', timeout=5).close()"]
       interval: 5s
       timeout: 6s
       retries: 10
+
+  storage:
+    image: chrislusf/seaweedfs:4.57
+    command: ["mini", "-dir=/data", "-ip=storage", "-ip.bind=0.0.0.0"]
+    environment:
+      S3_BUCKET: ${DOCUMENT_BUCKET:-libby-documents}
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-libby-local}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:-libby-local-document-storage}
+    volumes:
+      - document_data:/data
+    networks: [document_storage]
 
   db:
     image: postgres:17-alpine
@@ -60,5 +78,10 @@ services:
       retries: 12
       start_period: 10s
 
+networks:
+  document_storage:
+    internal: true
+
 volumes:
   postgres_data:
+  document_data:
