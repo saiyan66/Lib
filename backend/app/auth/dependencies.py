@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
-from app.auth.models import User
+from app.auth.models import AccountRole, User
 from app.auth.tokens import read_access_token_subject
 from app.database import engine
 
@@ -20,6 +20,7 @@ bearer_scheme = HTTPBearer(bearerFormat="JWT", auto_error=False)
 class AuthenticatedAccount:
     id: UUID
     email: str
+    role: AccountRole
 
 
 def get_current_user(
@@ -41,7 +42,7 @@ def get_current_user(
     try:
         with Session(engine) as session:
             account = session.execute(
-                select(User.id, User.email).where(User.id == user_id, User.is_active)
+                select(User.id, User.email, User.role).where(User.id == user_id, User.is_active)
             ).one_or_none()
     except (OperationalError, TimeoutError) as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
@@ -49,5 +50,13 @@ def get_current_user(
     if account is None:
         raise unauthorized
 
-    account_id, email = account
-    return AuthenticatedAccount(id=account_id, email=email)
+    account_id, email, role = account
+    return AuthenticatedAccount(id=account_id, email=email, role=role)
+
+
+def require_admin(
+    account: Annotated[AuthenticatedAccount, Depends(get_current_user)],
+) -> AuthenticatedAccount:
+    if account.role != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin access required")
+    return account
