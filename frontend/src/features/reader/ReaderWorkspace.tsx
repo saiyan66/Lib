@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ManageDocuments } from '../admin/ManageDocuments';
 import type { AuthSession } from '../auth/api';
 import { Catalogue } from '../catalogue/Catalogue';
 import './reader.css';
@@ -18,8 +19,14 @@ function greetingForLocalTime() {
 
 export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const adminHeading = useRef<HTMLHeadingElement>(null);
+  const [view, setView] = useState<'library' | 'manage'>('library');
+  const [catalogueRevision, setCatalogueRevision] = useState(0);
   const [greeting, setGreeting] = useState(greetingForLocalTime);
-  useEffect(() => heading.current?.focus(), []);
+  const isAdmin = session.account.role === 'admin';
+  const managing = isAdmin && view === 'manage';
+
+  useEffect(() => (managing ? adminHeading : heading).current?.focus(), [managing]);
   useEffect(() => {
     const timer = window.setInterval(() => setGreeting(greetingForLocalTime()), 60_000);
     return () => window.clearInterval(timer);
@@ -32,7 +39,7 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
         <div className="reader-brand">Libby<span aria-hidden="true">.</span></div>
         <nav className="reader-spaces" aria-label="Workspaces">
           <p>Workspaces</p>
-          <a href="#reader-library" aria-current="page">Reading room</a>
+          <button type="button" aria-current={!managing ? 'page' : undefined} onClick={() => setView('library')}>Reading room</button>
         </nav>
         <div className="reader-account">
           <span className="reader-avatar" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span>
@@ -41,27 +48,44 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
       </aside>
 
       <div className="reader-body">
-        <header className="reader-header">
-          <nav className="reader-tabs" aria-label="Reading features">
-            <a href="#reader-library" aria-current="page">Library</a>
+        <header className="reader-header" data-admin={isAdmin}>
+          <nav className="reader-tabs" aria-label="Library navigation">
+            <button type="button" aria-current={!managing ? 'page' : undefined} onClick={() => setView('library')}>Library</button>
+            {isAdmin && (
+              <button type="button" aria-current={managing ? 'page' : undefined} onClick={() => setView('manage')}>Manage documents</button>
+            )}
             <span className="reader-planned">Study sessions <small>Planned</small></span>
           </nav>
           <button type="button" className="reader-sign-out" onClick={onSignOut}>Sign out</button>
         </header>
 
         <main className="reader-main">
-          <div className="reader-intro">
-            <h1 id="reader-library" ref={heading} tabIndex={-1}>{greeting}</h1>
-            <p>Browse published notes and e-books.</p>
-          </div>
-          <section className="reader-session" aria-labelledby="session-preview-heading">
-            <div>
-              <h2 id="session-preview-heading">Study session preview</h2>
-              <time dateTime="PT25M">25:00</time>
-            </div>
-            <button type="button" disabled>Join session</button>
-          </section>
-          <Catalogue accessToken={session.accessToken} onSessionExpired={onSessionExpired} />
+          {!managing && (
+            <>
+              <div className="reader-intro">
+                <h1 id="reader-library" ref={heading} tabIndex={-1}>{greeting}</h1>
+                <p>Browse published notes and e-books.</p>
+              </div>
+              <section className="reader-session" aria-labelledby="session-preview-heading">
+                <div>
+                  <h2 id="session-preview-heading">Study session preview</h2>
+                  <time dateTime="PT25M">25:00</time>
+                </div>
+                <button type="button" disabled>Join session</button>
+              </section>
+              <Catalogue key={catalogueRevision} accessToken={session.accessToken} onSessionExpired={onSessionExpired} />
+            </>
+          )}
+          {isAdmin && (
+            <ManageDocuments
+              accessToken={session.accessToken}
+              active={managing}
+              headingRef={adminHeading}
+              onSessionExpired={onSessionExpired}
+              onOpenLibrary={() => setView('library')}
+              onPublished={() => setCatalogueRevision((revision) => revision + 1)}
+            />
+          )}
         </main>
       </div>
     </div>

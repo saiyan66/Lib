@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { downloadPdf, SessionExpiredError, type CatalogueDocument } from './api';
+import { SessionExpiredError } from '../auth/api';
+import { downloadPdf, type CatalogueDocument } from './api';
 
 type Props = {
   item: CatalogueDocument;

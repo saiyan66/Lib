@@ -104,8 +104,8 @@ Treat each numbered item within a phase as a separate slice. For each slice, rec
 
 1. **Roles and authorization.** Add a migration that gives existing accounts the `member` role and allows an operator to grant `admin` from the terminal. Add a reusable admin permission check so upload routes can enforce it on the server.
 2. **`POST /api/v1/documents`** lets an admin upload a PDF as a draft. The API reserves a version in PostgreSQL before writing to private S3-compatible storage. The uploader and `Idempotency-Key` identify a retry. The stored timestamp records when the file was confirmed. An operator can reconcile a pending version against its stored object.
-3. **Publish a document.** Let an admin publish a draft after confirming its stored version so it becomes visible in the reader catalogue.
-4. **`GET /api/v1/documents/{id}/download`** checks document access and returns a short-lived signed URL. This lets the object store serve the file while FastAPI controls who receives a link.
+3. **`POST /api/v1/documents/{document_id}/publish`** lets an admin publish a draft. The API checks the latest version's upload record and confirms the private object before changing catalogue visibility. Once a document is published, repeat requests return its metadata.
+4. **`GET /api/v1/documents/{document_id}/download`** checks the reader's session and the document's publication status. FastAPI fetches and verifies the latest confirmed PDF, then returns it as a download. This uses the existing 10 MiB limit and keeps SeaweedFS reachable only on the internal Docker network. Short-lived signed URLs are an option when deployment provides a browser-reachable object store.
 5. **Reading progress.** Add one endpoint for the current user's position in a document after the reader works end to end. Track it by user and document version so a replacement file can have its own page positions.
 
 ### 4. Shared study sessions

@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, SecretStr
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, TimeoutError
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.auth.accounts import AccountAlreadyExistsError, create_account
 from app.auth.credentials import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, AccountEmail, password_hasher
 from app.auth.dependencies import AuthenticatedAccount, get_current_user
-from app.auth.models import User
+from app.auth.models import AccountRole, User
 from app.auth.tokens import ACCESS_TOKEN_SECONDS, issue_access_token
 from app.auth.validation import AuthRoute
 from app.database import engine
@@ -34,6 +34,10 @@ class TokenResponse(BaseModel):
 class CurrentAccount(BaseModel):
     id: UUID
     email: str
+
+
+class AccountProfile(CurrentAccount):
+    role: AccountRole | None = None
 
 
 def authenticate(email: str, password: str) -> User | None:
@@ -106,6 +110,7 @@ def login(credentials: CredentialsRequest, response: Response) -> TokenResponse:
     "/me",
     summary="Get the signed-in account",
     description="Use the access_token from login in Swagger's Authorize dialog.",
+    response_model_exclude_none=True,
     responses={
         401: {"description": "Invalid or missing access token"},
         503: {"description": "Database is unavailable"},
@@ -114,6 +119,7 @@ def login(credentials: CredentialsRequest, response: Response) -> TokenResponse:
 def get_me(
     response: Response,
     user: Annotated[AuthenticatedAccount, Depends(get_current_user)],
-) -> CurrentAccount:
+    include_role: Annotated[bool, Query(description="Include the current account role")] = False,
+) -> AccountProfile:
     response.headers["Cache-Control"] = "no-store"
-    return CurrentAccount(id=user.id, email=user.email)
+    return AccountProfile(id=user.id, email=user.email, role=user.role if include_role else None)

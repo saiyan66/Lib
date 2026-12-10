@@ -2,6 +2,15 @@
 
 A Docker Compose scaffold for a library of digital notes and e-books. React and TypeScript provide the web client, FastAPI serves the API, and PostgreSQL provides persistent storage. The web app supports sign-in and shows the API and database status.
 
+## Temporary UI preview
+
+The reader workspace and admin upload form are shown with sample data.
+
+<p>
+  <a href="docs/ui-preview/reader.png"><img src="docs/ui-preview/reader.png" width="360" alt="Reader workspace with a study session preview and a shelf of published PDFs"></a>
+  <a href="docs/ui-preview/admin.png"><img src="docs/ui-preview/admin.png" width="360" alt="Manage documents view with title, document type, and PDF upload fields"></a>
+</p>
+
 ## Run locally
 
 Start Docker Desktop in Linux containers mode, or use Docker Engine with the Compose plugin. Run these commands from the repository root in PowerShell.
@@ -77,6 +86,8 @@ The command can be repeated safely. Routes that use the `require_admin` dependen
 
 ## Upload a draft PDF
 
+In the web app, sign in with an admin account and select **Manage documents**. Upload a title, document type, and PDF, then select **Publish** on the saved draft when it is ready. **Library** shows the updated shelf after publication. If an upload fails, **Retry upload** reuses the original file and request key while you are signed in.
+
 Sign in as an administrator and authorize the token in [Swagger](http://localhost:8080/api/docs). Execute `POST /api/v1/documents` with a `title`, a `kind` of `note` or `ebook`, and a readable, unencrypted PDF up to 10 MiB. Set the `Idempotency-Key` header to a new UUID for each new document. In PowerShell, `[guid]::NewGuid()` generates one.
 
 A successful `201` returns the draft document ID and its first version ID. The draft stays out of the reader catalogue until publication. Retry an interrupted upload with the same key, title, kind, and file to resume the same version. A different payload using that key returns `409`.
@@ -89,11 +100,19 @@ An interrupted upload can leave a pending version in `document_versions` with `s
 docker compose exec api python -m app.catalog.reconcile_upload VERSION_UUID
 ```
 
+## Publish a draft
+
+In Swagger, authorize with an admin token and run `POST /api/v1/documents/{document_id}/publish` with the `id` from the upload response. The API checks the latest version's upload record and confirms the PDF in private storage before publishing. A `200` returns the document's catalogue metadata. Signed-in readers can then find it in the list and detail endpoints. Repeating a successful publish returns the same metadata.
+
+A `409` means there is no confirmed PDF to publish. Retry or reconcile the upload first, then publish again. A `503` indicates that a database or storage check failed.
+
 ## Browse the catalogue
 
 After authorizing in Swagger, run `GET /api/v1/documents`. Every signed-in reader sees the same published titles. Each item has `id`, `title`, and `kind` (`note` or `ebook`). Results are ordered by title and then UUID. Pass `limit` from 1 to 100 (default 20) and use the returned `next_offset` as `offset` for the next page. A new library returns `{"items": [], "next_offset": null}`.
 
 Copy an `id` from the list into `GET /api/v1/documents/{document_id}` to fetch that document's metadata. A published document returns `200` with `id`, `title`, and `kind`. Draft and missing documents both return `404`. Requests without a valid session return `401`, and a malformed UUID returns `422` for a signed-in reader.
+
+To download a published PDF, use the same document `id` and access token with `GET /api/v1/documents/{document_id}/download` in Swagger. The response contains the PDF file and uses the document UUID as its filename. FastAPI fetches the confirmed version from private storage and checks its size and checksum before returning it. A draft, missing document, or document without a confirmed version returns `404`. If a confirmed file is missing or fails verification, the API returns `503`.
 
 Run the catalogue integration tests from a separate PowerShell window. The Compose project below uses a dedicated test database and fixture records.
 

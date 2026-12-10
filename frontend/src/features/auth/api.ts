@@ -13,8 +13,10 @@ type LoginResponse = {
 export type AuthSession = {
   accessToken: string;
   expiresAt: number;
-  account: Account;
+  account: Account & { role: 'member' | 'admin' };
 };
+
+export class SessionExpiredError extends Error {}
 
 export class AuthError extends Error {
   constructor(message: string, readonly code?: 'invalid-credentials') {
@@ -87,7 +89,7 @@ async function loadAccount(
   signal: AbortSignal,
 ): Promise<AuthSession> {
   const expiresAt = startedAt + expiresIn * 1000;
-  const profile = await fetch('/api/v1/auth/me', {
+  const profile = await fetch('/api/v1/auth/me?include_role=true', {
     signal,
     cache: 'no-store',
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -97,6 +99,6 @@ async function loadAccount(
   if (profile.status === 401) throw new AuthError('Sign-in could not be verified. Try again.');
   if (!profile.ok) throw new AuthError('Sign-in is unavailable. Try again.');
 
-  const account: Account = await profile.json();
+  const account: AuthSession['account'] = await profile.json();
   return { accessToken, expiresAt, account };
 }

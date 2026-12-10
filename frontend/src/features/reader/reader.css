@@ -51,21 +51,26 @@
   text-transform: uppercase;
 }
 
-.reader-spaces a {
+.reader-spaces button {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 0.65rem;
   padding: 0.65rem 0.75rem;
-  border: 1px solid var(--reader-line);
+  border: 1px solid transparent;
   border-radius: 0.55rem;
-  background: var(--reader-surface);
+  background: transparent;
   color: var(--reader-ink);
   font-size: 0.88rem;
   font-weight: 550;
-  text-decoration: none;
 }
 
-.reader-spaces a::before {
+.reader-spaces button[aria-current='page'] {
+  border-color: var(--reader-line);
+  background: var(--reader-surface);
+}
+
+.reader-spaces button::before {
   width: 0.48rem;
   height: 0.48rem;
   flex: 0 0 auto;
@@ -121,17 +126,24 @@
   white-space: nowrap;
 }
 
-.reader-tabs a,
+.reader-tabs button,
 .reader-planned {
   padding-block: 0.55rem;
-  border-bottom: 2px solid transparent;
 }
 
-.reader-tabs a {
-  border-color: var(--reader-olive);
+.reader-tabs button {
+  padding-inline: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--reader-muted);
+}
+
+.reader-tabs button[aria-current='page'] {
+  border-bottom-color: var(--reader-olive);
   color: var(--reader-ink);
   font-weight: 650;
-  text-decoration: none;
 }
 
 .reader-planned {
@@ -154,7 +166,7 @@
 }
 
 .reader-sign-out:hover,
-.reader-spaces a:hover {
+.reader-spaces button:hover {
   border-color: var(--reader-olive);
 }
 
@@ -262,12 +274,16 @@
     font-size: 0.75rem;
   }
 
-  .reader-spaces a {
+  .reader-spaces button {
     padding: 0.37rem 0.65rem;
     font-size: 0.8rem;
   }
 
   .reader-header {
     min-height: 3.45rem;
+  }
+
+  .reader-header[data-admin='true'] .reader-planned {
+    display: none;
   }
 }

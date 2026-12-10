@@ -1,4 +1,5 @@
 import { withDeadline } from '../../shared/withDeadline';
+import { SessionExpiredError } from '../auth/api';
 
 export type CatalogueDocument = {
   id: string;
@@ -10,8 +11,6 @@ export type CataloguePage = {
   items: CatalogueDocument[];
   next_offset: number | null;
 };
-
-export class SessionExpiredError extends Error {}
 
 async function catalogueRequest(path: string, accessToken: string, signal: AbortSignal) {
   const response = await fetch(path, {

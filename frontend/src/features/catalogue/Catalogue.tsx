@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadCatalogue, SessionExpiredError, type CataloguePage } from './api';
+import { SessionExpiredError } from '../auth/api';
+import { loadCatalogue, type CataloguePage } from './api';
 import { DocumentRow } from './DocumentRow';
 import './catalogue.css';
 
