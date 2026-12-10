@@ -8,8 +8,8 @@ from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import AuthenticatedAccount, get_current_user, require_admin
-from app.catalog.models import Document, DocumentKind
-from app.catalog.storage import StorageUnavailable
+from app.catalog.models import Document, DocumentKind, DocumentVersion
+from app.catalog.storage import StorageUnavailable, object_is_stored
 from app.catalog.uploads import finish_upload, reserve_upload, validate_pdf
 from app.database import engine
 
@@ -70,6 +70,47 @@ def upload_document(
         id=document.id, title=document.title, kind=document.kind,
         version_id=version_id, is_published=document.is_published,
     )
+
+
+@router.post(
+    "/{document_id}/publish",
+    dependencies=[Depends(require_admin)],
+    summary="Publish a draft PDF as an administrator",
+    responses={
+        401: {"description": "Invalid or missing access token"},
+        403: {"description": "Admin access required"},
+        404: {"description": "Document not found"},
+        409: {"description": "The draft needs a confirmed PDF"},
+        503: {"description": "Database or document storage is unavailable"},
+    },
+)
+def publish_document(document_id: UUID, response: Response) -> DocumentSummary:
+    try:
+        with Session(engine) as session, session.begin():
+            # Serialize simultaneous publish requests for this document.
+            document = session.get(Document, document_id, with_for_update=True)
+            if document is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found")
+
+            if not document.is_published:
+                version = session.scalar(
+                    select(DocumentVersion)
+                    .where(DocumentVersion.document_id == document_id)
+                    .order_by(DocumentVersion.version_number.desc())
+                    .limit(1)
+                )
+                if version is None or version.stored_at is None or not object_is_stored(version):
+                    raise HTTPException(status.HTTP_409_CONFLICT, "The draft needs a confirmed PDF")
+                document.is_published = True
+
+            summary = DocumentSummary(id=document.id, title=document.title, kind=document.kind)
+    except (OperationalError, TimeoutError) as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+    except StorageUnavailable as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Document storage unavailable") from error
+
+    response.headers["Cache-Control"] = "no-store"
+    return summary
 
 
 @router.get(

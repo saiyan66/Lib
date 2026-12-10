@@ -31,9 +31,13 @@ def s3_client():
     )
 
 
+def _checksum_header(sha256: str) -> str:
+    return b64encode(bytes.fromhex(sha256)).decode("ascii")
+
+
 def object_is_stored(version: DocumentVersion) -> bool:
     try:
-        obj = s3_client().head_object(Bucket=BUCKET, Key=version.storage_key)
+        obj = s3_client().head_object(Bucket=BUCKET, Key=version.storage_key, ChecksumMode="ENABLED")
     except ClientError as error:
         if error.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
             return False
@@ -41,7 +45,7 @@ def object_is_stored(version: DocumentVersion) -> bool:
     except BotoCoreError as error:
         raise StorageUnavailable from error
 
-    if obj["ContentLength"] != version.size_bytes or obj.get("Metadata", {}).get("sha256") != version.sha256:
+    if obj["ContentLength"] != version.size_bytes or obj.get("ChecksumSHA256") != _checksum_header(version.sha256):
         raise StorageUnavailable("Existing object differs from the reserved PDF")
     return True
 
@@ -55,7 +59,7 @@ def store_pdf(version: DocumentVersion, file: BinaryIO) -> None:
             Body=file,
             ContentType="application/pdf",
             ContentLength=version.size_bytes,
-            ChecksumSHA256=b64encode(bytes.fromhex(version.sha256)).decode("ascii"),
+            ChecksumSHA256=_checksum_header(version.sha256),
             Metadata={"sha256": version.sha256},
             IfNoneMatch="*",
         )
