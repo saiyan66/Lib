@@ -1,3 +1,5 @@
+import { withDeadline } from '../../shared/withDeadline';
+
 type Account = {
   id: string;
   email: string;
@@ -54,20 +56,6 @@ export async function signIn(email: string, password: string): Promise<AuthSessi
 }
 
 export type GoogleChallenge = { client_id: string; nonce: string; expires_in: number };
-
-async function withDeadline<T>(abort: AbortSignal, milliseconds: number, run: (signal: AbortSignal) => Promise<T>) {
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  if (abort.aborted) cancel();
-  else abort.addEventListener('abort', cancel, { once: true });
-  const timeout = window.setTimeout(cancel, milliseconds);
-  try {
-    return await run(controller.signal);
-  } finally {
-    window.clearTimeout(timeout);
-    abort.removeEventListener('abort', cancel);
-  }
-}
 
 export function getGoogleChallenge(abort: AbortSignal): Promise<GoogleChallenge | null> {
   return withDeadline(abort, 10_000, async (signal) => {
