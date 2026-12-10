@@ -11,10 +11,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Document, DocumentKind, DocumentVersion
-from app.catalog.storage import object_is_stored, store_pdf
+from app.catalog.storage import MAX_PDF_BYTES, object_is_stored, store_pdf
 from app.database import engine
-
-MAX_PDF_BYTES = 10 * 1024 * 1024
 
 
 def validate_pdf(upload: UploadFile) -> tuple[int, str]:

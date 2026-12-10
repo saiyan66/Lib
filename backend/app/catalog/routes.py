@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import AuthenticatedAccount, get_current_user, require_admin
 from app.catalog.models import Document, DocumentKind, DocumentVersion
-from app.catalog.storage import StorageUnavailable, object_is_stored
+from app.catalog.storage import StorageUnavailable, object_is_stored, read_pdf
 from app.catalog.uploads import finish_upload, reserve_upload, validate_pdf
 from app.database import engine
 
@@ -173,3 +173,52 @@ def get_document(document_id: UUID, response: Response) -> DocumentSummary:
 
     response.headers["Cache-Control"] = "no-store"
     return DocumentSummary.model_validate(row)
+
+
+@router.get(
+    "/{document_id}/download",
+    dependencies=[Depends(get_current_user)],
+    response_class=Response,
+    summary="Download a published PDF",
+    responses={
+        200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}},
+        401: {"description": "Invalid or missing access token"},
+        404: {"description": "Published PDF not found"},
+        503: {"description": "Database or PDF storage is unavailable"},
+    },
+)
+def download_document(document_id: UUID) -> Response:
+    statement = (
+        select(DocumentVersion)
+        .join(Document)
+        .where(Document.id == document_id, Document.is_published, DocumentVersion.stored_at.is_not(None))
+        .order_by(DocumentVersion.version_number.desc())
+        .limit(1)
+    )
+    try:
+        with Session(engine) as session:
+            version = session.scalar(statement)
+    except (OperationalError, TimeoutError) as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+
+    if version is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "Published PDF not found",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    try:
+        content = read_pdf(version)
+    except StorageUnavailable as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "PDF storage unavailable") from error
+
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="{document_id}.pdf"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
