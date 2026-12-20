@@ -6,6 +6,7 @@ type Props = {
   item: CatalogueDocument;
   accessToken: string;
   onSessionExpired: () => void;
+  onOpen: (item: CatalogueDocument) => void;
 };
 
 function savePdf(pdf: Blob, title: string) {
@@ -23,7 +24,7 @@ function savePdf(pdf: Blob, title: string) {
   }
 }
 
-export function DocumentRow({ item, accessToken, onSessionExpired }: Props) {
+export function DocumentRow({ item, accessToken, onSessionExpired, onOpen }: Props) {
   const [downloading, setDownloading] = useState(false);
   const [failed, setFailed] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -57,15 +58,20 @@ export function DocumentRow({ item, accessToken, onSessionExpired }: Props) {
         <h3>{item.title}</h3>
         <p>{item.kind === 'ebook' ? 'E-book' : 'Note'}</p>
       </div>
-      <button
-        type="button"
-        className="catalogue-download"
-        aria-label={`${downloading ? 'Downloading' : 'Download PDF'}: ${item.title}`}
-        disabled={downloading}
-        onClick={() => void download()}
-      >
-        <span aria-hidden="true">↓</span> {downloading ? 'Downloading…' : 'Download PDF'}
-      </button>
+      <div className="catalogue-document-actions">
+        <button type="button" className="catalogue-open" aria-label={`Read: ${item.title}`} onClick={() => onOpen(item)}>
+          Read
+        </button>
+        <button
+          type="button"
+          className="catalogue-download"
+          aria-label={`${downloading ? 'Downloading' : 'Download PDF'}: ${item.title}`}
+          disabled={downloading}
+          onClick={() => void download()}
+        >
+          <span aria-hidden="true">↓</span> {downloading ? 'Downloading…' : 'Download PDF'}
+        </button>
+      </div>
       {failed && <p className="catalogue-download-error" role="alert">Could not download this PDF. Try again.</p>}
     </li>
   );

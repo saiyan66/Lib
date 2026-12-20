@@ -15,7 +15,23 @@ from app.catalog.storage import MAX_PDF_BYTES, object_is_stored, store_pdf
 from app.database import engine
 
 
-def validate_pdf(upload: UploadFile) -> tuple[int, str]:
+class InvalidPdf(Exception):
+    pass
+
+
+def count_pdf_pages(file: BinaryIO) -> int:
+    try:
+        file.seek(0)
+        pdf = PdfReader(file, strict=True)
+        page_count = 0 if pdf.is_encrypted else len(pdf.pages)
+        if not page_count:
+            raise PdfReadError("Encrypted or invalid PDF")
+        return page_count
+    except (PyPdfError, DependencyError, NotImplementedError, KeyError, ValueError, TypeError, IndexError, RecursionError) as error:
+        raise InvalidPdf from error
+
+
+def validate_pdf(upload: UploadFile) -> tuple[int, str, int]:
     size = upload.file.seek(0, 2)
     if size > MAX_PDF_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "PDF must be at most 10 MiB")
@@ -23,19 +39,16 @@ def validate_pdf(upload: UploadFile) -> tuple[int, str]:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Select a PDF file")
 
     try:
-        upload.file.seek(0)
-        pdf = PdfReader(upload.file, strict=True)
-        if pdf.is_encrypted or len(pdf.pages) == 0:
-            raise PdfReadError("Encrypted or invalid PDF")
-    except (PyPdfError, DependencyError, NotImplementedError, KeyError, ValueError, TypeError, IndexError, RecursionError) as error:
+        page_count = count_pdf_pages(upload.file)
+    except InvalidPdf as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid or encrypted PDF") from error
 
     upload.file.seek(0)
-    return size, hashlib.file_digest(upload.file, "sha256").hexdigest()
+    return size, hashlib.file_digest(upload.file, "sha256").hexdigest(), page_count
 
 
 def reserve_upload(
-    uploader_id: UUID, request_key: UUID, title: str, kind: DocumentKind, size: int, checksum: str,
+    uploader_id: UUID, request_key: UUID, title: str, kind: DocumentKind, size: int, checksum: str, page_count: int,
 ) -> tuple[Document, UUID]:
     request_hash = hashlib.sha256(json.dumps([title, kind, checksum]).encode()).hexdigest()
     lock = hashlib.sha256(uploader_id.bytes + request_key.bytes).digest()[:8]
@@ -67,6 +80,7 @@ def reserve_upload(
             storage_key=f"documents/{document.id}/{version_id}.pdf",
             size_bytes=size,
             sha256=checksum,
+            page_count=page_count,
         ))
         return document, version_id
 

@@ -37,6 +37,7 @@ class DocumentVersion(Base):
         sa.UniqueConstraint("storage_key", name="uq_document_versions_storage_key"),
         sa.CheckConstraint("version_number > 0", name="ck_document_versions_number"),
         sa.CheckConstraint("size_bytes > 0", name="ck_document_versions_size"),
+        sa.CheckConstraint("page_count > 0", name="ck_document_versions_page_count"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -49,3 +50,15 @@ class DocumentVersion(Base):
     size_bytes: Mapped[int]
     sha256: Mapped[str] = mapped_column(sa.String(64))
     stored_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    page_count: Mapped[int | None]
+
+
+class ReadingProgress(Base):
+    __tablename__ = "reading_progress"
+    __table_args__ = (sa.CheckConstraint("page > 0", name="ck_reading_progress_page"),)
+
+    user_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
+    version_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey(DocumentVersion.id, ondelete="CASCADE"), primary_key=True, index=True,
+    )
+    page: Mapped[int]

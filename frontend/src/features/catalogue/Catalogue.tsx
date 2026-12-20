@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { SessionExpiredError } from '../auth/api';
-import { loadCatalogue, type CataloguePage } from './api';
+import { loadCatalogue, type CatalogueDocument, type CataloguePage } from './api';
 import { DocumentRow } from './DocumentRow';
 import './catalogue.css';
 
 type Props = {
   accessToken: string;
   onSessionExpired: () => void;
+  onOpen: (item: CatalogueDocument) => void;
 };
 
-export function Catalogue({ accessToken, onSessionExpired }: Props) {
+export function Catalogue({ accessToken, onSessionExpired, onOpen }: Props) {
   const [request, setRequest] = useState({ offset: 0 });
   const [page, setPage] = useState<CataloguePage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,7 +44,7 @@ export function Catalogue({ accessToken, onSessionExpired }: Props) {
 
   function requestPage(offset: number) {
     const lastDownload = offset > 0
-      ? shelf.current?.querySelector<HTMLButtonElement>('li:last-child button:not(:disabled)')
+      ? shelf.current?.querySelector<HTMLButtonElement>('li:last-child .catalogue-download:not(:disabled)')
       : null;
     (lastDownload ?? heading.current)?.focus({ preventScroll: true });
     setFailed(false);
@@ -62,7 +63,7 @@ export function Catalogue({ accessToken, onSessionExpired }: Props) {
       {!!page?.items.length && (
         <ul className="catalogue-list" aria-busy={loading} ref={shelf}>
           {page.items.map((item) => (
-            <DocumentRow key={item.id} item={item} accessToken={accessToken} onSessionExpired={onSessionExpired} />
+            <DocumentRow key={item.id} item={item} accessToken={accessToken} onSessionExpired={onSessionExpired} onOpen={onOpen} />
           ))}
         </ul>
       )}

@@ -1,16 +1,18 @@
+from io import BytesIO
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile, status
-from pydantic import BaseModel, StringConstraints
-from sqlalchemy import select
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import AuthenticatedAccount, get_current_user, require_admin
-from app.catalog.models import Document, DocumentKind, DocumentVersion
+from app.catalog.models import Document, DocumentKind, DocumentVersion, ReadingProgress
 from app.catalog.storage import StorageUnavailable, object_is_stored, read_pdf
-from app.catalog.uploads import finish_upload, reserve_upload, validate_pdf
+from app.catalog.uploads import InvalidPdf, count_pdf_pages, finish_upload, reserve_upload, validate_pdf
 from app.database import engine
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Catalogue"])
@@ -34,6 +36,21 @@ class UploadedDocument(DocumentSummary):
     is_published: bool
 
 
+class ProgressUpdate(BaseModel):
+    version_id: UUID
+    page: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)]
+
+
+def readable_version(document_id: UUID):
+    return (
+        select(DocumentVersion)
+        .join(Document)
+        .where(Document.id == document_id, Document.is_published, DocumentVersion.stored_at.is_not(None))
+        .order_by(DocumentVersion.version_number.desc())
+        .limit(1)
+    )
+
+
 @router.post(
     "",
     status_code=status.HTTP_201_CREATED,
@@ -55,9 +72,9 @@ def upload_document(
     kind: Annotated[DocumentKind, Form()],
     file: Annotated[UploadFile, File()],
 ) -> UploadedDocument:
-    size, checksum = validate_pdf(file)
+    size, checksum, page_count = validate_pdf(file)
     try:
-        document, version_id = reserve_upload(admin.id, request_key, title, kind, size, checksum)
+        document, version_id = reserve_upload(admin.id, request_key, title, kind, size, checksum, page_count)
         if not finish_upload(version_id, file.file):
             raise StorageUnavailable("Reserved version disappeared")
     except (OperationalError, TimeoutError) as error:
@@ -177,7 +194,6 @@ def get_document(document_id: UUID, response: Response) -> DocumentSummary:
 
 @router.get(
     "/{document_id}/download",
-    dependencies=[Depends(get_current_user)],
     response_class=Response,
     summary="Download a published PDF",
     responses={
@@ -187,17 +203,19 @@ def get_document(document_id: UUID, response: Response) -> DocumentSummary:
         503: {"description": "Database or PDF storage is unavailable"},
     },
 )
-def download_document(document_id: UUID) -> Response:
-    statement = (
-        select(DocumentVersion)
-        .join(Document)
-        .where(Document.id == document_id, Document.is_published, DocumentVersion.stored_at.is_not(None))
-        .order_by(DocumentVersion.version_number.desc())
-        .limit(1)
-    )
+def download_document(
+    document_id: UUID,
+    reader: Annotated[AuthenticatedAccount, Depends(get_current_user)],
+    include_progress: Annotated[bool, Query(description="Include the reader's position and PDF version in response headers")] = False,
+) -> Response:
+    reading_page = 1
     try:
         with Session(engine) as session:
-            version = session.scalar(statement)
+            version = session.scalar(readable_version(document_id))
+            if include_progress and version is not None:
+                progress = session.get(ReadingProgress, (reader.id, version.id))
+                if progress is not None:
+                    reading_page = progress.page
     except (OperationalError, TimeoutError) as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
 
@@ -213,12 +231,71 @@ def download_document(document_id: UUID) -> Response:
     except StorageUnavailable as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "PDF storage unavailable") from error
 
+    headers = {
+        "Cache-Control": "no-store",
+        "Content-Disposition": f'attachment; filename="{document_id}.pdf"',
+        "X-Content-Type-Options": "nosniff",
+    }
+    if include_progress:
+        page_count = version.page_count
+        if page_count is None:
+            try:
+                page_count = count_pdf_pages(BytesIO(content))
+                with Session(engine) as session, session.begin():
+                    session.execute(
+                        update(DocumentVersion)
+                        .where(DocumentVersion.id == version.id, DocumentVersion.page_count.is_(None))
+                        .values(page_count=page_count)
+                    )
+            except (OperationalError, TimeoutError) as error:
+                raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+            except InvalidPdf as error:
+                raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Could not read PDF page count") from error
+        headers.update({
+            "X-Document-Version": str(version.id),
+            "X-Page-Count": str(page_count),
+            "X-Reading-Page": str(reading_page),
+        })
+
     return Response(
         content=content,
         media_type="application/pdf",
-        headers={
-            "Cache-Control": "no-store",
-            "Content-Disposition": f'attachment; filename="{document_id}.pdf"',
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers=headers,
     )
+
+
+@router.put(
+    "/{document_id}/progress",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Save your page in a published PDF",
+    responses={
+        401: {"description": "Invalid or missing access token"},
+        404: {"description": "Published PDF not found"},
+        409: {"description": "Open the current PDF version before saving progress"},
+        503: {"description": "Database is unavailable"},
+    },
+)
+def save_progress(
+    document_id: UUID,
+    progress: ProgressUpdate,
+    reader: Annotated[AuthenticatedAccount, Depends(get_current_user)],
+) -> Response:
+    try:
+        with Session(engine) as session, session.begin():
+            version = session.scalar(readable_version(document_id))
+            if version is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Published PDF not found")
+            if version.id != progress.version_id or version.page_count is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Open the current PDF version before saving progress")
+            if progress.page > version.page_count:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Page is outside the PDF")
+
+            statement = insert(ReadingProgress).values(user_id=reader.id, version_id=version.id, page=progress.page)
+            session.execute(statement.on_conflict_do_update(
+                index_elements=[ReadingProgress.user_id, ReadingProgress.version_id],
+                set_={"page": statement.excluded.page},
+            ))
+    except (OperationalError, TimeoutError) as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})

@@ -62,6 +62,14 @@
   font-size: 0.8rem;
 }
 
+.catalogue-document-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.catalogue-open,
 .catalogue-download,
 .catalogue-secondary {
   width: fit-content;
@@ -79,6 +87,16 @@
   margin-right: 0.18rem;
   font-size: 1rem;
   line-height: 1;
+}
+
+.catalogue-open {
+  border-color: var(--reader-olive);
+  background: var(--reader-olive);
+  color: #fff;
+}
+
+.catalogue-open:hover {
+  background: #414b37;
 }
 
 .catalogue-download:hover:not(:disabled),
@@ -124,7 +142,7 @@
     gap: 0.5rem 0.75rem;
   }
 
-  .catalogue-download {
+  .catalogue-document-actions {
     grid-column: 2;
   }
 }

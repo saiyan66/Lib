@@ -108,6 +108,8 @@ A `409` means there is no confirmed PDF to publish. Retry or reconcile the uploa
 
 ## Browse the catalogue
 
+Select **Read** on a published title in the web app to open its PDF. Use **Previous page** and **Next page** to read. Libby saves your page as you navigate and restores it the next time you open that PDF. Each account and PDF version has its own saved position. **Download PDF** saves a copy to your device.
+
 After authorizing in Swagger, run `GET /api/v1/documents`. Every signed-in reader sees the same published titles. Each item has `id`, `title`, and `kind` (`note` or `ebook`). Results are ordered by title and then UUID. Pass `limit` from 1 to 100 (default 20) and use the returned `next_offset` as `offset` for the next page. A new library returns `{"items": [], "next_offset": null}`.
 
 Copy an `id` from the list into `GET /api/v1/documents/{document_id}` to fetch that document's metadata. A published document returns `200` with `id`, `title`, and `kind`. Draft and missing documents both return `404`. Requests without a valid session return `401`, and a malformed UUID returns `422` for a signed-in reader.
