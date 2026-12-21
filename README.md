@@ -134,6 +134,12 @@ Sign in, open **Study sessions**, enter a room name, and select **Create room**.
 
 In Swagger, authorize with your access token and send a `name` and a UUID `Idempotency-Key` to `POST /api/v1/study-rooms`. Retrying with the same key and room name returns the original room.
 
+## Find and join a study room
+
+**Study sessions** shows rooms that are open to requests and any rooms you host. Select **Request to join** on an open room. The status shows when your request is pending and when the host has approved or declined it.
+
+If you host the room, **Review requests** lets you approve or decline each request. Approval saves the membership immediately. **Close room** hides it from discovery and pauses new requests. **Reopen room** makes it discoverable again.
+
 ## Project layout
 
 - `frontend/` contains the React app, its Vite build, and the Nginx configuration. The sign-in screen and its API calls live in `frontend/src/features/auth/`.

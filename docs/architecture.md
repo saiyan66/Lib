@@ -111,7 +111,7 @@ Treat each numbered item within a phase as a separate slice. For each slice, rec
 ### 4. Shared study sessions
 
 1. **`POST /api/v1/study-rooms`** lets an authenticated user create a room from the Study sessions page. The room and host membership are committed together. The host's `Idempotency-Key` makes retrying creation safe.
-2. **Join a room.** Check invitation or room access. Enforce one membership per user and room in PostgreSQL so repeated requests produce the same result.
+2. **Discover and request to join rooms.** `GET /api/v1/study-rooms` returns open rooms and the caller’s hosted rooms with their own access status. Readers request access to an open room, and the host reviews pending requests. PostgreSQL stores one request and one membership per reader and room. Approval saves the request decision and membership together. Hosts can close or reopen their rooms to control discovery and new requests.
 3. **Read room state.** Return the room and timer state only to members. Use polling for the first view and add WebSockets when live presence or chat warrants it.
 4. **Update the timer.** Give the host a separate endpoint to set the timer. Store start and end times in UTC so clients can derive the same countdown.
 

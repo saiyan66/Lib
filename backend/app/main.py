@@ -4,6 +4,7 @@ from fastapi import FastAPI, Response, status
 from app.auth.google import router as google_router
 from app.auth.routes import router as auth_router
 from app.catalog.routes import router as catalog_router
+from app.study.access import router as study_access_router
 from app.study.routes import router as study_router
 
 app = FastAPI(
@@ -18,6 +19,7 @@ app.include_router(auth_router)
 app.include_router(google_router)
 app.include_router(catalog_router)
 app.include_router(study_router)
+app.include_router(study_access_router)
 
 
 @app.get("/api/health", tags=["Service status"])

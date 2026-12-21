@@ -65,3 +65,96 @@
 .study-card button:hover:not([aria-disabled='true']) {
   background: #414b37;
 }
+
+.study-card .study-secondary {
+  border-color: var(--reader-line);
+  background: transparent;
+  color: var(--reader-ink);
+}
+
+.study-card .study-secondary:hover:not([aria-disabled='true']):not(:disabled) {
+  border-color: var(--reader-olive);
+  background: #ebece2;
+}
+
+.study-directory {
+  max-width: 52rem;
+  margin-bottom: 1rem;
+}
+
+.study-directory-header,
+.study-room-summary,
+.study-request {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+}
+
+.study-list {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-room-item,
+.study-request {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--reader-line);
+}
+
+.study-room-name {
+  min-width: 0;
+}
+
+.study-room-name h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 400 1.15rem / 1.25 var(--reader-serif);
+}
+
+.study-room-name p {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+}
+
+.study-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.study-actions:empty,
+.study-feedback:empty {
+  margin: 0;
+}
+
+.study-requests {
+  margin-top: 0.7rem;
+  padding: 0.85rem;
+  border-radius: 0.55rem;
+  background: var(--reader-rail);
+}
+
+.study-requests h4 {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.study-request span {
+  overflow-wrap: anywhere;
+}
+
+.study-requester {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.study-requester small {
+  color: var(--reader-muted);
+}
+
+.study-pagination {
+  margin-top: 0.65rem;
+}

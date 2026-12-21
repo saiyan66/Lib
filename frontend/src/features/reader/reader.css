@@ -219,6 +219,14 @@
   white-space: nowrap;
 }
 
+.reader-session button:hover {
+  background: #fff9ec;
+}
+
+.reader-session button:focus-visible {
+  outline-color: #fbf6eb;
+}
+
 @media (max-width: 760px) {
   .reader-workspace {
     grid-template-columns: minmax(0, 1fr);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { SessionExpiredError } from '../auth/api';
 import { createStudyRoom, StudyRoomRequestConflict, type StudyRoom } from './api';
+import { RoomDirectory } from './RoomDirectory';
 import './study.css';
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 export function StudyRooms({ active, accessToken, headingRef, onSessionExpired }: Props) {
   const [name, setName] = useState('');
   const [room, setRoom] = useState<StudyRoom | null>(null);
+  const [roomRevision, setRoomRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const attempt = useRef<{ name: string; key: string } | null>(null);
@@ -47,7 +49,10 @@ export function StudyRooms({ active, accessToken, headingRef, onSessionExpired }
     setSaving(true);
     try {
       const created = await createStudyRoom(roomName, attempt.current.key, accessToken, controller.signal);
-      if (!controller.signal.aborted) setRoom(created);
+      if (!controller.signal.aborted) {
+        setRoom(created);
+        setRoomRevision((revision) => revision + 1);
+      }
     } catch (submissionError) {
       if (controller.signal.aborted) return;
       if (submissionError instanceof SessionExpiredError) onSessionExpired();
@@ -73,9 +78,10 @@ export function StudyRooms({ active, accessToken, headingRef, onSessionExpired }
     <div hidden={!active}>
       <div className="reader-intro">
         <h1 ref={headingRef} tabIndex={-1}>Study sessions</h1>
-        <p>Create a room to host a study session.</p>
+        <p>Find an open room or create your own.</p>
       </div>
 
+      <RoomDirectory active={active} accessToken={accessToken} onSessionExpired={onSessionExpired} revision={roomRevision} />
       <section className="study-card" aria-labelledby="study-room-heading">
         {room ? (
           <>

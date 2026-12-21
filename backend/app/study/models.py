@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
@@ -6,6 +7,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.auth.models import User
 from app.database import Base
+
+JoinRequestStatus = Literal["pending", "approved", "declined"]
 
 
 class StudyRoom(Base):
@@ -20,6 +23,7 @@ class StudyRoom(Base):
     host_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id))
     request_key: Mapped[UUID]
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now())
+    is_open: Mapped[bool] = mapped_column(server_default=sa.true())
 
 
 class StudyRoomMember(Base):
@@ -27,3 +31,19 @@ class StudyRoomMember(Base):
 
     room_id: Mapped[UUID] = mapped_column(sa.ForeignKey(StudyRoom.id, ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id, ondelete="CASCADE"), primary_key=True, index=True)
+
+
+class StudyRoomJoinRequest(Base):
+    __tablename__ = "study_room_join_requests"
+    __table_args__ = (
+        sa.CheckConstraint("status IN ('pending', 'approved', 'declined')", name="ck_study_room_join_request_status"),
+        sa.Index(
+            "ix_study_room_join_requests_pending", "room_id", "requested_at", "user_id",
+            postgresql_where=sa.text("status = 'pending'"),
+        ),
+    )
+
+    room_id: Mapped[UUID] = mapped_column(sa.ForeignKey(StudyRoom.id, ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id, ondelete="CASCADE"), primary_key=True, index=True)
+    status: Mapped[JoinRequestStatus] = mapped_column(sa.String(8), server_default="pending")
+    requested_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now())

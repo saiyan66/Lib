@@ -50,6 +50,11 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
     setOpenDocument(null);
   }
 
+  function openStudyRooms() {
+    setView('study');
+    setOpenDocument(null);
+  }
+
   return (
     <div className="reader-workspace">
       <aside className="reader-rail" aria-label="Reader workspace">
@@ -68,7 +73,7 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
         <header className="reader-header">
           <nav className="reader-tabs" aria-label="Library navigation">
             <button type="button" disabled={savingPage} aria-current={inLibrary ? 'page' : undefined} onClick={openLibrary}>Library</button>
-            <button type="button" disabled={savingPage} aria-current={studying ? 'page' : undefined} onClick={() => setView('study')}>Study sessions</button>
+            <button type="button" disabled={savingPage} aria-current={studying ? 'page' : undefined} onClick={openStudyRooms}>Study sessions</button>
             {isAdmin && (
               <button type="button" disabled={savingPage} aria-current={managing ? 'page' : undefined} onClick={() => setView('manage')}>Manage documents</button>
             )}
@@ -88,7 +93,7 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
                   <h2 id="session-preview-heading">Study session preview</h2>
                   <time dateTime="PT25M">25:00</time>
                 </div>
-                <button type="button" disabled>Join session</button>
+                <button type="button" onClick={openStudyRooms}>Browse rooms</button>
               </section>
               <Catalogue key={catalogueRevision} accessToken={session.accessToken} onSessionExpired={onSessionExpired} onOpen={setOpenDocument} />
             </div>

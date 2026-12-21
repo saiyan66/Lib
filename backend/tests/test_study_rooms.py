@@ -12,19 +12,24 @@ from uuid import uuid4
 import psycopg
 
 
-def post(path, data, *, token=None, key=None):
+def request(path, data=None, *, token=None, key=None, method="GET"):
     headers = {"Content-Type": "application/json"}
     if token is not None:
         headers["Authorization"] = f"Bearer {token}"
     if key is not None:
         headers["Idempotency-Key"] = str(key)
-    req = Request(f"http://web/api/v1/{path}", json.dumps(data).encode(), headers, method="POST")
+    body = json.dumps(data).encode() if data is not None else None
+    req = Request(f"http://web/api/v1/{path}", body, headers, method=method)
     try:
         response = urlopen(req, timeout=15)
     except HTTPError as error:
         response = error
     with response:
         return response.status, json.load(response)
+
+
+def post(path, data, *, token=None, key=None):
+    return request(path, data, token=token, key=key, method="POST")
 
 
 class StudyRoomTests(unittest.TestCase):
@@ -84,6 +89,86 @@ class StudyRoomTests(unittest.TestCase):
         other_status, other = post("study-rooms", {"name": "Other group"}, token=other_token, key=key)
         self.assertEqual((original_status, other_status), (201, 201))
         self.assertNotEqual(original["id"], other["id"])
+
+    def test_room_discovery_request_approval_and_membership(self):
+        guest_id, guest = self.create_reader()
+        _, other = self.create_reader()
+        status, room = post("study-rooms", {"name": "Joinable room"}, token=self.token, key=uuid4())
+        self.assertEqual(status, 201)
+        room_id = room["id"]
+        path = f"study-rooms/{room_id}"
+
+        def check_access(token, expected):
+            status, page = request("study-rooms", token=token)
+            self.assertEqual(status, 200)
+            card = next(item for item in page["items"] if item["id"] == room_id)
+            self.assertEqual(card["access"], expected)
+            self.assertNotIn("email", card)
+
+        self.assertEqual(request("study-rooms")[0], 401)
+        check_access(guest, "available")
+        check_access(self.token, "host")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = list(pool.map(lambda _: request(f"{path}/join-request", token=guest, method="PUT"), range(2)))
+        self.assertEqual(replies, [(200, {"access": "pending"})] * 2)
+        check_access(guest, "pending")
+        check_access(other, "available")
+        self.assertEqual(request(f"{path}/join-requests", token=guest)[0], 404)
+        status, requests = request(f"{path}/join-requests", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual([item["user_id"] for item in requests["items"]], [guest_id])
+
+        decision_path = f"{path}/join-requests/{guest_id}"
+        decision = {"decision": "approved"}
+        self.assertEqual(request(decision_path, decision, token=other, method="PUT")[0], 404)
+        for _ in range(2):
+            self.assertEqual(request(decision_path, decision, token=self.token, method="PUT")[0], 200)
+        self.assertEqual(request(decision_path, {"decision": "declined"}, token=self.token, method="PUT")[0], 409)
+        check_access(guest, "member")
+        self.assertEqual(request(f"{path}/join-request", token=guest, method="PUT"), (200, {"access": "member"}))
+        self.assertEqual(request(f"{path}/join-requests", token=self.token)[1]["items"], [])
+        with psycopg.connect() as connection:
+            members = connection.execute(
+                "SELECT user_id::text FROM study_room_members WHERE room_id = %s", (room_id,),
+            ).fetchall()
+        self.assertCountEqual([user_id for user_id, in members], [self.account_id, guest_id])
+
+    def test_closed_rooms_are_host_only_and_declined_requests_stay_declined(self):
+        guest_id, guest = self.create_reader()
+        _, other = self.create_reader()
+        _, room = post("study-rooms", {"name": "Closing room"}, token=self.token, key=uuid4())
+        path = f"study-rooms/{room['id']}"
+        self.assertEqual(request(f"{path}/join-request", token=guest, method="PUT")[0], 200)
+        self.assertEqual(request(f"{path}/join-requests/{guest_id}", {"decision": "declined"}, token=self.token, method="PUT")[0], 200)
+        self.assertEqual(request(f"{path}/join-request", token=guest, method="PUT"), (200, {"access": "declined"}))
+
+        self.assertEqual(request(f"{path}/open", {"is_open": False}, token=guest, method="PUT")[0], 404)
+        self.assertEqual(request(f"{path}/open", {"is_open": False}, token=self.token, method="PUT")[0], 200)
+        self.assertEqual(request(f"{path}/join-request", token=other, method="PUT")[0], 404)
+        _, observed = request("study-rooms", token=other)
+        self.assertNotIn(room["id"], [item["id"] for item in observed["items"]])
+        _, hosted = request("study-rooms", token=self.token)
+        self.assertFalse(next(item for item in hosted["items"] if item["id"] == room["id"])["is_open"])
+
+        self.assertEqual(request(f"{path}/open", {"is_open": True}, token=self.token, method="PUT")[0], 200)
+        self.assertEqual(request(f"{path}/join-request", token=other, method="PUT"), (200, {"access": "pending"}))
+
+    def test_host_can_page_through_pending_requests(self):
+        first_id, first = self.create_reader()
+        second_id, second = self.create_reader()
+        _, room = post("study-rooms", {"name": "Requests room"}, token=self.token, key=uuid4())
+        path = f"study-rooms/{room['id']}"
+        for token in (first, second):
+            self.assertEqual(request(f"{path}/join-request", token=token, method="PUT")[0], 200)
+        status, page = request(f"{path}/join-requests?limit=1", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(page["items"][0]["user_id"], first_id)
+        self.assertEqual(page["next_offset"], 1)
+        status, page = request(f"{path}/join-requests?limit=1&offset=1", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(page["items"][0]["user_id"], second_id)
+        self.assertIsNone(page["next_offset"])
 
 
 if __name__ == "__main__":
