@@ -15,7 +15,7 @@ type Props = {
 export function StudyRooms({ active, accessToken, headingRef, onSessionExpired }: Props) {
   const [name, setName] = useState('');
   const [room, setRoom] = useState<StudyRoom | null>(null);
-  const [openRoom, setOpenRoom] = useState<Pick<StudyRoom, 'id' | 'name'> | null>(null);
+  const [openRoom, setOpenRoom] = useState<(Pick<StudyRoom, 'id' | 'name'> & { isHost: boolean }) | null>(null);
   const [roomRevision, setRoomRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +90,7 @@ export function StudyRooms({ active, accessToken, headingRef, onSessionExpired }
         <RoomDirectory
           active={showingDirectory}
           accessToken={accessToken}
-          onOpenRoom={setOpenRoom}
+          onOpenRoom={({ id, name, access }) => setOpenRoom({ id, name, isHost: access === 'host' })}
           onSessionExpired={onSessionExpired}
           revision={roomRevision}
         />
@@ -100,7 +100,7 @@ export function StudyRooms({ active, accessToken, headingRef, onSessionExpired }
               <h2 id="study-room-heading" ref={roomHeading} tabIndex={-1}>{room.name}</h2>
               <p>Room created. You’re the host.</p>
               <div className="study-actions">
-                <button type="button" onClick={() => setOpenRoom(room)}>Open room</button>
+                <button type="button" onClick={() => setOpenRoom({ id: room.id, name: room.name, isHost: true })}>Open room</button>
                 <button type="button" className="study-secondary" onClick={startOver}>Create another room</button>
               </div>
             </>
@@ -122,6 +122,7 @@ export function StudyRooms({ active, accessToken, headingRef, onSessionExpired }
           key={openRoom.id}
           active={active}
           room={openRoom}
+          canStartTimer={openRoom.isHost}
           accessToken={accessToken}
           headingRef={headingRef}
           onBack={() => setOpenRoom(null)}

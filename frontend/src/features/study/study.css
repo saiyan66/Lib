@@ -179,3 +179,29 @@
 .study-member small {
   color: var(--reader-muted);
 }
+
+.study-timer {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin-bottom: 1rem;
+}
+
+.study-timer-status,
+.study-timer-error {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+}
+
+.study-timer-status:empty {
+  margin: 0;
+}
+
+.study-timer-error {
+  flex-basis: 100%;
+}
+
+.study-timer button[aria-disabled='true'] {
+  background: #f3eee2;
+  opacity: 0.75;
+  cursor: default;
+}

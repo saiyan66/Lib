@@ -1,25 +1,45 @@
-import { useCallback, useState, type Ref } from 'react';
-import { loadStudyRoom, MEMBER_PAGE_SIZE, type StudyRoom } from './api';
+import { useCallback, useEffect, useState, type Ref } from 'react';
+import { loadStudyRoom, MEMBER_PAGE_SIZE, type RoomTimer, type StudyRoom } from './api';
+import { StudyRoomTimer } from './StudyRoomTimer';
 import { useStudyFeed } from './useStudyFeed';
 
 type Props = {
   active: boolean;
   room: Pick<StudyRoom, 'id' | 'name'>;
+  canStartTimer: boolean;
   accessToken: string;
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
   onSessionExpired: () => void;
 };
 
-export function StudyRoomView({ active, room, accessToken, headingRef, onBack, onSessionExpired }: Props) {
+export function StudyRoomView({ active, room, canStartTimer, accessToken, headingRef, onBack, onSessionExpired }: Props) {
   const [offset, setOffset] = useState(0);
-  const load = useCallback(async (signal: AbortSignal) => ({
-    offset,
-    detail: await loadStudyRoom(room.id, offset, accessToken, signal),
-  }), [room.id, offset, accessToken]);
-  const { data, failed, refresh } = useStudyFeed(active, load, onSessionExpired);
-  const detail = !failed && data?.offset === offset ? data.detail : null;
+  const load = useCallback(async (signal: AbortSignal) => {
+    const requestedAt = performance.now();
+    const detail = await loadStudyRoom(room.id, offset, accessToken, signal);
+    // Estimate when the server sampled its clock using the midpoint of the request.
+    const sampledAt = (requestedAt + performance.now()) / 2;
+    return { offset, detail, sampledAt };
+  }, [room.id, offset, accessToken]);
+  const { data, failed, refresh, setData } = useStudyFeed(active, load, onSessionExpired);
+  const reading = failed ? null : data;
+  const detail = reading?.offset === offset ? reading.detail : null;
   const nextOffset = detail?.next_offset ?? null;
+
+  useEffect(() => {
+    if (!active) return;
+    function refreshWhenVisible() {
+      if (!document.hidden) refresh();
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
+  }, [active, refresh]);
+
+  function showStartedTimer(timer: RoomTimer) {
+    refresh();
+    setData((current) => current && { ...current, detail: { ...current.detail, timer } });
+  }
 
   return (
     <div hidden={!active}>
@@ -28,6 +48,16 @@ export function StudyRoomView({ active, room, accessToken, headingRef, onBack, o
         <h1 ref={headingRef} tabIndex={-1}>{detail?.name ?? room.name}</h1>
         {detail?.is_open === false && <p>Closed to new requests</p>}
       </div>
+
+      <StudyRoomTimer
+        active={active}
+        reading={reading}
+        roomId={room.id}
+        canStart={canStartTimer}
+        accessToken={accessToken}
+        onStarted={showStartedTimer}
+        onSessionExpired={onSessionExpired}
+      />
 
       <section className="study-card" aria-labelledby="study-members-heading">
         <h2 id="study-members-heading">Members</h2>

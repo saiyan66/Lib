@@ -142,7 +142,11 @@ If you host the room, **Review requests** lets you approve or decline each reque
 
 Hosts and approved members can select **Open room** to see the member roster. In Swagger, `GET /api/v1/study-rooms/{room_id}` uses the access token to check room membership before returning the room details.
 
-## Try the shared timer in Swagger
+## Use the shared study timer
+
+Open a room from **Study sessions**. As the host, select **Start timer** to start a 25-minute round. Approved members see the same countdown when their room view refreshes, even if they open it midway through. The host can start another round when the countdown reaches zero.
+
+To try the API directly:
 
 1. Open [Swagger](http://localhost:8080/api/docs) and authorize with the room host's access token.
 2. Send `POST /api/v1/study-rooms/{room_id}/timer/start` with the room ID. The response contains the UTC start and end times for a 25-minute round. Repeating the call during the round returns the same times.

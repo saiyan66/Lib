@@ -6,12 +6,15 @@ export type RoomAccess = 'available' | 'host' | 'member' | 'pending' | 'declined
 export type RoomSummary = { id: string; name: string; is_open: boolean; access: RoomAccess };
 export type RoomPage = { items: RoomSummary[]; next_offset: number | null };
 export type RoomMember = { user_id: string; display_name: string; is_host: boolean };
+export type RoomTimer = { started_at: string; ends_at: string };
 export type RoomDetail = {
   id: string;
   name: string;
   is_open: boolean;
   members: RoomMember[];
   next_offset: number | null;
+  timer: RoomTimer | null;
+  server_time: string;
 };
 export type JoinRequest = { user_id: string; requester_name: string; requested_at: string };
 export type JoinRequestPage = { items: JoinRequest[]; next_offset: number | null };
@@ -54,6 +57,10 @@ export function loadStudyRooms(offset: number, accessToken: string, abort: Abort
 
 export function loadStudyRoom(roomId: string, offset: number, accessToken: string, abort: AbortSignal) {
   return studyRequest<RoomDetail>(`${roomsPath}/${roomId}?limit=${MEMBER_PAGE_SIZE}&offset=${offset}`, accessToken, abort);
+}
+
+export function startStudyRoomTimer(roomId: string, accessToken: string, abort: AbortSignal) {
+  return studyRequest<RoomTimer>(`${roomsPath}/${roomId}/timer/start`, accessToken, abort, { method: 'POST' });
 }
 
 export function sendJoinRequest(roomId: string, accessToken: string, abort: AbortSignal) {
