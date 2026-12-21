@@ -4,10 +4,10 @@ A Docker Compose scaffold for a library of digital notes and e-books. React and 
 
 ## Temporary UI preview
 
-The reader workspace and admin upload form are shown with sample data.
+The study room and admin upload form are shown with sample data.
 
 <p>
-  <a href="docs/ui-preview/reader.png"><img src="docs/ui-preview/reader.png" width="360" alt="Reader workspace with a study session preview and a shelf of published PDFs"></a>
+  <a href="docs/ui-preview/reader.png"><img src="docs/ui-preview/reader.png" width="360" alt="Study room with a running shared countdown and a list of members"></a>
   <a href="docs/ui-preview/admin.png"><img src="docs/ui-preview/admin.png" width="360" alt="Manage documents view with title, document type, and PDF upload fields"></a>
 </p>
 
