@@ -5,6 +5,7 @@ import os
 import secrets
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
@@ -180,6 +181,58 @@ class StudyRoomTests(unittest.TestCase):
             self.assertIn(room_id, [item["id"] for item in page["items"]])
         self.assertEqual(request(path, token=other)[0], 404)
         self.assertNotIn(room_id, [item["id"] for item in request("study-rooms", token=other)[1]["items"]])
+
+    def test_host_starts_one_timer_that_members_can_read(self):
+        guest_id, guest = self.create_reader()
+        status, room = post("study-rooms", {"name": "Shared timer"}, token=self.token, key=uuid4())
+        self.assertEqual(status, 201)
+        room_id = room["id"]
+        path = f"study-rooms/{room_id}"
+        start = f"{path}/timer/start"
+
+        self.assertEqual(request(start, method="POST")[0], 401)
+        self.assertIsNone(request(path, token=self.token)[1]["timer"])
+        self.assertEqual(request(f"{path}/join-request", token=guest, method="PUT")[0], 200)
+        self.assertEqual(request(
+            f"{path}/join-requests/{guest_id}", {"decision": "approved"}, token=self.token, method="PUT",
+        )[0], 200)
+        self.assertEqual(request(start, token=guest, method="POST")[0], 404)
+        self.assertEqual(request(f"{path}/open", {"is_open": False}, token=self.token, method="PUT")[0], 200)
+
+        def start_timer(_):
+            return request(start, token=self.token, method="POST")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = pool.map(start_timer, range(2))
+        status, timer = first
+        self.assertEqual(status, 200)
+        self.assertEqual(first, second)
+        started_at = datetime.fromisoformat(timer["started_at"])
+        ends_at = datetime.fromisoformat(timer["ends_at"])
+        self.assertEqual(ends_at - started_at, timedelta(minutes=25))
+        self.assertEqual(started_at.utcoffset(), timedelta(0))
+
+        status, detail = request(path, token=guest)
+        self.assertEqual(status, 200)
+        self.assertEqual(detail["timer"], timer)
+        self.assertGreaterEqual(datetime.fromisoformat(detail["server_time"]), started_at)
+
+        with psycopg.connect() as connection:
+            connection.execute(
+                """UPDATE study_rooms
+                   SET timer_started_at = now() - interval '26 minutes',
+                       timer_ends_at = now() - interval '1 minute'
+                   WHERE id = %s""",
+                (room_id,),
+            )
+        expired = request(path, token=guest)[1]
+        self.assertLess(
+            datetime.fromisoformat(expired["timer"]["ends_at"]), datetime.fromisoformat(expired["server_time"]),
+        )
+        status, restarted = start_timer(0)
+        self.assertEqual(status, 200)
+        self.assertGreater(datetime.fromisoformat(restarted["ends_at"]), ends_at)
+        self.assertEqual(request(path, token=guest)[1]["timer"], restarted)
 
     def test_closed_rooms_hide_from_nonmembers_and_declined_requests_stay_declined(self):
         guest_id, guest = self.create_reader()

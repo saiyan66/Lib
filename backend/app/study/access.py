@@ -1,11 +1,11 @@
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, StrictBool
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
@@ -18,6 +18,7 @@ from app.study.models import JoinRequestStatus, StudyRoom, StudyRoomJoinRequest,
 router = APIRouter(prefix="/api/v1/study-rooms", tags=["Study rooms"])
 Reader = Annotated[AuthenticatedAccount, Depends(get_current_user)]
 RoomAccess = Literal["available", "host", "member", "pending", "declined"]
+ROOM_TIMER_DURATION = timedelta(minutes=25)
 
 
 class RoomSummary(BaseModel):
@@ -38,12 +39,19 @@ class RoomMember(BaseModel):
     is_host: bool
 
 
+class RoomTimer(BaseModel):
+    started_at: datetime
+    ends_at: datetime
+
+
 class RoomDetail(BaseModel):
     id: UUID
     name: str
     is_open: bool
     members: list[RoomMember]
     next_offset: int | None
+    timer: RoomTimer | None
+    server_time: datetime
 
 
 class AccessStatus(BaseModel):
@@ -102,6 +110,15 @@ def access_for(room: StudyRoom, reader_id: UUID, member_id: UUID | None, request
     return "available"
 
 
+def timer_for(room: StudyRoom) -> RoomTimer | None:
+    if room.timer_started_at is None or room.timer_ends_at is None:
+        return None
+    return RoomTimer(
+        started_at=room.timer_started_at.astimezone(UTC),
+        ends_at=room.timer_ends_at.astimezone(UTC),
+    )
+
+
 @router.get("", summary="List open study rooms and rooms you belong to")
 def list_rooms(
     reader: Reader,
@@ -132,7 +149,7 @@ def list_rooms(
     return RoomPage(items=items, next_offset=offset + limit if len(rows) > limit else None)
 
 
-@router.get("/{room_id}", summary="Read a study room and its member roster")
+@router.get("/{room_id}", summary="Read a study room, member roster, and timer")
 def read_room(
     room_id: UUID,
     reader: Reader,
@@ -141,16 +158,17 @@ def read_room(
     offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
 ) -> RoomDetail:
     with study_transaction() as session:
-        room = session.scalar(
-            select(StudyRoom)
+        result = session.execute(
+            select(StudyRoom, func.statement_timestamp())
             .join(StudyRoomMember, StudyRoomMember.room_id == StudyRoom.id)
             .join(User, User.id == StudyRoom.host_id)
             .where(StudyRoom.id == room_id, StudyRoomMember.user_id == reader.id, User.is_active)
-        )
-        if room is None:
+        ).one_or_none()
+        if result is None:
             raise HTTPException(
                 status.HTTP_404_NOT_FOUND, "Study room not found", headers={"Cache-Control": "no-store"},
             )
+        room, server_time = result
 
         rows = session.execute(
             select(User.id, User.email)
@@ -169,10 +187,36 @@ def read_room(
                 for user_id, email in rows[:limit]
             ],
             next_offset=offset + limit if len(rows) > limit else None,
+            timer=timer_for(room),
+            server_time=server_time.astimezone(UTC),
         )
 
     response.headers["Cache-Control"] = "no-store"
     return detail
+
+
+@router.post(
+    "/{room_id}/timer/start",
+    summary="Start a 25-minute study timer as the host",
+    description="Returns the existing timer while a round is running.",
+    responses={
+        401: {"description": "Invalid or missing access token"},
+        404: {"description": "Study room not found for this host"},
+        503: {"description": "Database is unavailable"},
+    },
+)
+def start_room_timer(room_id: UUID, host: Reader, response: Response) -> RoomTimer:
+    with study_transaction() as session:
+        room = hosted_room(session, room_id, host.id, lock=True)
+        now = session.execute(select(func.clock_timestamp())).scalar_one().astimezone(UTC)
+        timer = timer_for(room)
+        if timer is None or timer.ends_at <= now:
+            timer = RoomTimer(started_at=now, ends_at=now + ROOM_TIMER_DURATION)
+            room.timer_started_at = timer.started_at
+            room.timer_ends_at = timer.ends_at
+
+    response.headers["Cache-Control"] = "no-store"
+    return timer
 
 
 @router.put("/{room_id}/open", summary="Open or close a room to new join requests")

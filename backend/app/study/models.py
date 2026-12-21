@@ -16,6 +16,11 @@ class StudyRoom(Base):
     __table_args__ = (
         sa.UniqueConstraint("host_id", "request_key", name="uq_study_rooms_host_request"),
         sa.CheckConstraint("length(trim(name)) > 0", name="ck_study_rooms_name"),
+        sa.CheckConstraint(
+            "(timer_started_at IS NULL AND timer_ends_at IS NULL) OR "
+            "(timer_started_at IS NOT NULL AND timer_ends_at IS NOT NULL AND timer_ends_at > timer_started_at)",
+            name="ck_study_rooms_timer_window",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -24,6 +29,8 @@ class StudyRoom(Base):
     request_key: Mapped[UUID]
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now())
     is_open: Mapped[bool] = mapped_column(server_default=sa.true())
+    timer_started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    timer_ends_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
 
 class StudyRoomMember(Base):

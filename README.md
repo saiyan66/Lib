@@ -142,6 +142,12 @@ If you host the room, **Review requests** lets you approve or decline each reque
 
 Hosts and approved members can select **Open room** to see the member roster. In Swagger, `GET /api/v1/study-rooms/{room_id}` uses the access token to check room membership before returning the room details.
 
+## Try the shared timer in Swagger
+
+1. Open [Swagger](http://localhost:8080/api/docs) and authorize with the room host's access token.
+2. Send `POST /api/v1/study-rooms/{room_id}/timer/start` with the room ID. The response contains the UTC start and end times for a 25-minute round. Repeating the call during the round returns the same times.
+3. As the host or an approved member, call `GET /api/v1/study-rooms/{room_id}` to read `timer` and `server_time`. Rooms that have never started a round return `timer: null`.
+
 ## Project layout
 
 - `frontend/` contains the React app, its Vite build, and the Nginx configuration. The sign-in screen and its API calls live in `frontend/src/features/auth/`.
