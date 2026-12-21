@@ -3,6 +3,7 @@ from alembic import context
 from app.auth import models as auth_models  # Register the users table.
 from app.catalog import models as catalog_models  # Register the documents table.
 from app.database import Base, engine
+from app.study import models as study_models  # Register study rooms and memberships.
 
 target_metadata = Base.metadata
 

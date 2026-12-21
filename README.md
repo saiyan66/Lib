@@ -86,6 +86,8 @@ The command can be repeated safely. Routes that use the `require_admin` dependen
 
 ## Upload a draft PDF
 
+Export Word documents to PDF before uploading them to Libby.
+
 In the web app, sign in with an admin account and select **Manage documents**. Upload a title, document type, and PDF, then select **Publish** on the saved draft when it is ready. **Library** shows the updated shelf after publication. If an upload fails, **Retry upload** reuses the original file and request key while you are signed in.
 
 Sign in as an administrator and authorize the token in [Swagger](http://localhost:8080/api/docs). Execute `POST /api/v1/documents` with a `title`, a `kind` of `note` or `ebook`, and a readable, unencrypted PDF up to 10 MiB. Set the `Idempotency-Key` header to a new UUID for each new document. In PowerShell, `[guid]::NewGuid()` generates one.
@@ -126,11 +128,18 @@ Get-Content -Raw backend/tests/test_catalogue.py | docker compose -p library-cat
 docker compose -p library-catalogue-test down --volumes
 ```
 
+## Create a study room
+
+Sign in, open **Study sessions**, enter a room name, and select **Create room**. Libby saves the room and adds you as its first member and host in a single transaction.
+
+In Swagger, authorize with your access token and send a `name` and a UUID `Idempotency-Key` to `POST /api/v1/study-rooms`. Retrying with the same key and room name returns the original room.
+
 ## Project layout
 
 - `frontend/` contains the React app, its Vite build, and the Nginx configuration. The sign-in screen and its API calls live in `frontend/src/features/auth/`.
 - `backend/app/auth/` contains registration, login, and current-account endpoints, plus JWT validation and terminal account creation.
 - `backend/app/catalog/` contains the document model and catalogue list and detail endpoints.
+- `backend/app/study/` contains study rooms, membership, and the room creation endpoint.
 - `backend/alembic/` contains the database migration setup and schema revisions.
 - `compose.yaml` defines the web, API, database, and one-off migration services.
 - [Architecture and delivery phases](docs/architecture.md) covers the folder layout, next endpoint, and planned features.

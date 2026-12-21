@@ -1,0 +1,67 @@
+.study-card {
+  box-sizing: border-box;
+  max-width: 40rem;
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid var(--reader-line);
+  border-radius: 0.85rem;
+  background: var(--reader-surface);
+}
+
+.study-card h2 {
+  overflow-wrap: anywhere;
+  font: 400 1.5rem / 1.2 var(--reader-serif);
+}
+
+.study-card p {
+  color: var(--reader-muted);
+  font-size: 0.9rem;
+}
+
+.study-card .study-error {
+  color: #8c3021;
+}
+
+.study-form {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+
+.study-form label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.study-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #a8a18e;
+  border-radius: 0.45rem;
+  background: #fdfbf6;
+  color: inherit;
+  font: inherit;
+}
+
+.study-form input:focus-visible {
+  outline: 2px solid var(--reader-olive);
+  outline-offset: 2px;
+}
+
+.study-card button {
+  width: fit-content;
+  border-color: var(--reader-olive);
+  border-radius: 1.5rem;
+  background: var(--reader-olive);
+  font-size: 0.875rem;
+}
+
+.study-card button[aria-disabled='true'] {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.study-card button:hover:not([aria-disabled='true']) {
+  background: #414b37;
+}

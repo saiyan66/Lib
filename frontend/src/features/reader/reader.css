@@ -126,13 +126,8 @@
   white-space: nowrap;
 }
 
-.reader-tabs button,
-.reader-planned {
-  padding-block: 0.55rem;
-}
-
 .reader-tabs button {
-  padding-inline: 0;
+  padding: 0.55rem 0;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -144,15 +139,6 @@
   border-bottom-color: var(--reader-olive);
   color: var(--reader-ink);
   font-weight: 650;
-}
-
-.reader-planned {
-  color: var(--reader-muted);
-}
-
-.reader-planned small {
-  margin-left: 0.2rem;
-  font-size: 0.71rem;
 }
 
 .reader-sign-out {
@@ -283,7 +269,8 @@
     min-height: 3.45rem;
   }
 
-  .reader-header[data-admin='true'] .reader-planned {
-    display: none;
+  .reader-tabs {
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
   }
 }

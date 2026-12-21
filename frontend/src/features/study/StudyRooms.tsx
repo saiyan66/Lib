@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
+import { SessionExpiredError } from '../auth/api';
+import { createStudyRoom, StudyRoomRequestConflict, type StudyRoom } from './api';
+import './study.css';
+
+type Props = {
+  active: boolean;
+  accessToken: string;
+  headingRef: Ref<HTMLHeadingElement>;
+  onSessionExpired: () => void;
+};
+
+export function StudyRooms({ active, accessToken, headingRef, onSessionExpired }: Props) {
+  const [name, setName] = useState('');
+  const [room, setRoom] = useState<StudyRoom | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const attempt = useRef<{ name: string; key: string } | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const roomHeading = useRef<HTMLHeadingElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const focusName = useRef(false);
+
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!active) return;
+    if (room) roomHeading.current?.focus();
+    else if (focusName.current) {
+      nameInput.current?.focus();
+      focusName.current = false;
+    }
+  }, [active, room]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (request.current) return;
+    const roomName = name.trim();
+    if (!roomName) {
+      setError('Enter a room name.');
+      return;
+    }
+
+    if (attempt.current?.name !== roomName) attempt.current = { name: roomName, key: crypto.randomUUID() };
+    const controller = new AbortController();
+    request.current = controller;
+    setError(null);
+    setSaving(true);
+    try {
+      const created = await createStudyRoom(roomName, attempt.current.key, accessToken, controller.signal);
+      if (!controller.signal.aborted) setRoom(created);
+    } catch (submissionError) {
+      if (controller.signal.aborted) return;
+      if (submissionError instanceof SessionExpiredError) onSessionExpired();
+      else if (submissionError instanceof StudyRoomRequestConflict) {
+        attempt.current = null;
+        setError('The original request used a different room name. Submit again to start a new room.');
+      } else setError('Could not create the study room. Try again.');
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setSaving(false);
+    }
+  }
+
+  function startOver() {
+    attempt.current = null;
+    focusName.current = true;
+    setRoom(null);
+    setName('');
+    setError(null);
+  }
+
+  return (
+    <div hidden={!active}>
+      <div className="reader-intro">
+        <h1 ref={headingRef} tabIndex={-1}>Study sessions</h1>
+        <p>Create a room to host a study session.</p>
+      </div>
+
+      <section className="study-card" aria-labelledby="study-room-heading">
+        {room ? (
+          <>
+            <h2 id="study-room-heading" ref={roomHeading} tabIndex={-1}>{room.name}</h2>
+            <p>Room created. You’re the host.</p>
+            <button type="button" onClick={startOver}>Create another room</button>
+          </>
+        ) : (
+          <>
+            <h2 id="study-room-heading">New study room</h2>
+            {error && <p className="study-error" role="alert">{error}</p>}
+            <form className="study-form" onSubmit={submit} aria-busy={saving}>
+              <label htmlFor="study-room-name">Room name</label>
+              <input id="study-room-name" ref={nameInput} value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required readOnly={saving} />
+              <button type="submit" aria-disabled={saving}>{saving ? 'Creating room…' : 'Create room'}</button>
+            </form>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

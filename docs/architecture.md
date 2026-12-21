@@ -67,7 +67,7 @@ backend/
       tokens.py             # JWT issuance and validation
       dependencies.py       # Load the authenticated account
     catalog/                # Document metadata and the published catalogue
-    study_sessions/         # Planned — rooms, membership, and timers
+    study/                  # Study rooms and membership
     document_qa/            # Planned — ingestion, retrieval, and questions
   alembic/
     versions/               # Ordered migrations for all backend features
@@ -110,7 +110,7 @@ Treat each numbered item within a phase as a separate slice. For each slice, rec
 
 ### 4. Shared study sessions
 
-1. **Create a room.** Persist the room and its host membership in one transaction.
+1. **`POST /api/v1/study-rooms`** lets an authenticated user create a room from the Study sessions page. The room and host membership are committed together. The host's `Idempotency-Key` makes retrying creation safe.
 2. **Join a room.** Check invitation or room access. Enforce one membership per user and room in PostgreSQL so repeated requests produce the same result.
 3. **Read room state.** Return the room and timer state only to members. Use polling for the first view and add WebSockets when live presence or chat warrants it.
 4. **Update the timer.** Give the host a separate endpoint to set the timer. Store start and end times in UTC so clients can derive the same countdown.
