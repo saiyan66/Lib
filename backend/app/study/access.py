@@ -32,6 +32,20 @@ class RoomPage(BaseModel):
     next_offset: int | None
 
 
+class RoomMember(BaseModel):
+    user_id: UUID
+    display_name: str
+    is_host: bool
+
+
+class RoomDetail(BaseModel):
+    id: UUID
+    name: str
+    is_open: bool
+    members: list[RoomMember]
+    next_offset: int | None
+
+
 class AccessStatus(BaseModel):
     access: RoomAccess
 
@@ -88,7 +102,7 @@ def access_for(room: StudyRoom, reader_id: UUID, member_id: UUID | None, request
     return "available"
 
 
-@router.get("", summary="List open study rooms and rooms you host")
+@router.get("", summary="List open study rooms and rooms you belong to")
 def list_rooms(
     reader: Reader,
     response: Response,
@@ -102,7 +116,7 @@ def list_rooms(
         .outerjoin(StudyRoomJoinRequest, and_(
             StudyRoomJoinRequest.room_id == StudyRoom.id, StudyRoomJoinRequest.user_id == reader.id,
         ))
-        .where(User.is_active, or_(StudyRoom.is_open, StudyRoom.host_id == reader.id))
+        .where(User.is_active, or_(StudyRoom.is_open, StudyRoomMember.user_id.is_not(None)))
         .order_by((StudyRoom.host_id == reader.id).desc(), StudyRoom.created_at.desc(), StudyRoom.id.desc())
         .offset(offset)
         .limit(limit + 1)
@@ -116,6 +130,49 @@ def list_rooms(
 
     response.headers["Cache-Control"] = "no-store"
     return RoomPage(items=items, next_offset=offset + limit if len(rows) > limit else None)
+
+
+@router.get("/{room_id}", summary="Read a study room and its member roster")
+def read_room(
+    room_id: UUID,
+    reader: Reader,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+) -> RoomDetail:
+    with study_transaction() as session:
+        room = session.scalar(
+            select(StudyRoom)
+            .join(StudyRoomMember, StudyRoomMember.room_id == StudyRoom.id)
+            .join(User, User.id == StudyRoom.host_id)
+            .where(StudyRoom.id == room_id, StudyRoomMember.user_id == reader.id, User.is_active)
+        )
+        if room is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "Study room not found", headers={"Cache-Control": "no-store"},
+            )
+
+        rows = session.execute(
+            select(User.id, User.email)
+            .join(StudyRoomMember, StudyRoomMember.user_id == User.id)
+            .where(StudyRoomMember.room_id == room_id, User.is_active)
+            .order_by((User.id == room.host_id).desc(), User.id)
+            .offset(offset)
+            .limit(limit + 1)
+        ).all()
+        detail = RoomDetail(
+            id=room.id,
+            name=room.name,
+            is_open=room.is_open,
+            members=[
+                RoomMember(user_id=user_id, display_name=email.partition("@")[0], is_host=user_id == room.host_id)
+                for user_id, email in rows[:limit]
+            ],
+            next_offset=offset + limit if len(rows) > limit else None,
+        )
+
+    response.headers["Cache-Control"] = "no-store"
+    return detail
 
 
 @router.put("/{room_id}/open", summary="Open or close a room to new join requests")

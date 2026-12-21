@@ -5,6 +5,14 @@ export type StudyRoom = { id: string; name: string; created_at: string };
 export type RoomAccess = 'available' | 'host' | 'member' | 'pending' | 'declined';
 export type RoomSummary = { id: string; name: string; is_open: boolean; access: RoomAccess };
 export type RoomPage = { items: RoomSummary[]; next_offset: number | null };
+export type RoomMember = { user_id: string; display_name: string; is_host: boolean };
+export type RoomDetail = {
+  id: string;
+  name: string;
+  is_open: boolean;
+  members: RoomMember[];
+  next_offset: number | null;
+};
 export type JoinRequest = { user_id: string; requester_name: string; requested_at: string };
 export type JoinRequestPage = { items: JoinRequest[]; next_offset: number | null };
 export type JoinDecision = 'approved' | 'declined';
@@ -12,6 +20,7 @@ export class StudyRoomRequestConflict extends Error {}
 
 export const ROOM_PAGE_SIZE = 20;
 export const REQUEST_PAGE_SIZE = 20;
+export const MEMBER_PAGE_SIZE = 20;
 const roomsPath = '/api/v1/study-rooms';
 
 function studyRequest<Result>(path: string, accessToken: string, abort: AbortSignal, options: RequestInit = {}): Promise<Result> {
@@ -41,6 +50,10 @@ export function createStudyRoom(name: string, key: string, accessToken: string, 
 
 export function loadStudyRooms(offset: number, accessToken: string, abort: AbortSignal) {
   return studyRequest<RoomPage>(`${roomsPath}?limit=${ROOM_PAGE_SIZE}&offset=${offset}`, accessToken, abort);
+}
+
+export function loadStudyRoom(roomId: string, offset: number, accessToken: string, abort: AbortSignal) {
+  return studyRequest<RoomDetail>(`${roomsPath}/${roomId}?limit=${MEMBER_PAGE_SIZE}&offset=${offset}`, accessToken, abort);
 }
 
 export function sendJoinRequest(roomId: string, accessToken: string, abort: AbortSignal) {

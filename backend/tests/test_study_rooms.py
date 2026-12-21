@@ -134,7 +134,54 @@ class StudyRoomTests(unittest.TestCase):
             ).fetchall()
         self.assertCountEqual([user_id for user_id, in members], [self.account_id, guest_id])
 
-    def test_closed_rooms_are_host_only_and_declined_requests_stay_declined(self):
+    def test_only_members_can_read_the_room_and_its_roster(self):
+        guest_id, guest = self.create_reader()
+        _, other = self.create_reader()
+        status, room = post("study-rooms", {"name": "Private roster"}, token=self.token, key=uuid4())
+        self.assertEqual(status, 201)
+        room_id = room["id"]
+        path = f"study-rooms/{room_id}"
+
+        self.assertEqual(request(path)[0], 401)
+        self.assertEqual(request(path, token=other), request(f"study-rooms/{uuid4()}", token=other))
+        self.assertEqual(request(path, token=guest)[0], 404)
+        self.assertEqual(request(f"{path}/join-request", token=guest, method="PUT")[0], 200)
+        self.assertEqual(request(path, token=guest)[0], 404)
+
+        status, detail = request(path, token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(detail["name"], room["name"])
+        self.assertEqual([member["user_id"] for member in detail["members"]], [self.account_id])
+
+        self.assertEqual(request(
+            f"{path}/join-requests/{guest_id}", {"decision": "approved"}, token=self.token, method="PUT",
+        )[0], 200)
+        status, first = request(f"{path}?limit=1", token=guest)
+        self.assertEqual(status, 200)
+        self.assertEqual(first["next_offset"], 1)
+        self.assertEqual(first["members"][0]["user_id"], self.account_id)
+        self.assertTrue(first["members"][0]["is_host"])
+        self.assertNotIn("@", first["members"][0]["display_name"])
+        status, second = request(f"{path}?limit=1&offset=1", token=guest)
+        self.assertEqual(status, 200)
+        self.assertIsNone(second["next_offset"])
+        self.assertEqual(second["members"][0]["user_id"], guest_id)
+        self.assertFalse(second["members"][0]["is_host"])
+        self.assertNotIn("email", second["members"][0])
+        self.assertEqual(request(path, token=other)[0], 404)
+
+        self.assertEqual(request(f"{path}/open", {"is_open": False}, token=self.token, method="PUT")[0], 200)
+        for token in (self.token, guest):
+            status, detail = request(path, token=token)
+            self.assertEqual(status, 200)
+            self.assertFalse(detail["is_open"])
+            status, page = request("study-rooms", token=token)
+            self.assertEqual(status, 200)
+            self.assertIn(room_id, [item["id"] for item in page["items"]])
+        self.assertEqual(request(path, token=other)[0], 404)
+        self.assertNotIn(room_id, [item["id"] for item in request("study-rooms", token=other)[1]["items"]])
+
+    def test_closed_rooms_hide_from_nonmembers_and_declined_requests_stay_declined(self):
         guest_id, guest = self.create_reader()
         _, other = self.create_reader()
         _, room = post("study-rooms", {"name": "Closing room"}, token=self.token, key=uuid4())

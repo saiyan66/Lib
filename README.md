@@ -136,16 +136,18 @@ In Swagger, authorize with your access token and send a `name` and a UUID `Idemp
 
 ## Find and join a study room
 
-**Study sessions** shows rooms that are open to requests and any rooms you host. Select **Request to join** on an open room. The status shows when your request is pending and when the host has approved or declined it.
+**Study sessions** shows rooms that are open to requests and rooms you belong to. Select **Request to join** on an open room. The status shows when your request is pending and when the host has approved or declined it.
 
-If you host the room, **Review requests** lets you approve or decline each request. Approval saves the membership immediately. **Close room** hides it from discovery and pauses new requests. **Reopen room** makes it discoverable again.
+If you host the room, **Review requests** lets you approve or decline each request. Approval saves the membership immediately. **Close room** pauses new requests and keeps the room visible to its members. **Reopen room** makes it discoverable again.
+
+Hosts and approved members can select **Open room** to see the member roster. In Swagger, `GET /api/v1/study-rooms/{room_id}` uses the access token to check room membership before returning the room details.
 
 ## Project layout
 
 - `frontend/` contains the React app, its Vite build, and the Nginx configuration. The sign-in screen and its API calls live in `frontend/src/features/auth/`.
 - `backend/app/auth/` contains registration, login, and current-account endpoints, plus JWT validation and terminal account creation.
 - `backend/app/catalog/` contains the document model and catalogue list and detail endpoints.
-- `backend/app/study/` contains study rooms, membership, and the room creation endpoint.
+- `backend/app/study/` contains study room creation, discovery, join requests, and member access.
 - `backend/alembic/` contains the database migration setup and schema revisions.
 - `compose.yaml` defines the web, API, database, and one-off migration services.
 - [Architecture and delivery phases](docs/architecture.md) covers the folder layout, next endpoint, and planned features.

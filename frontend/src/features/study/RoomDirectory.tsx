@@ -7,6 +7,7 @@ import { useStudyFeed } from './useStudyFeed';
 type Props = {
   active: boolean;
   accessToken: string;
+  onOpenRoom: (room: RoomSummary) => void;
   onSessionExpired: () => void;
   revision: number;
 };
@@ -19,7 +20,7 @@ const accessLabel = {
   declined: 'Request declined',
 } as const;
 
-export function RoomDirectory({ active, accessToken, onSessionExpired, revision }: Props) {
+export function RoomDirectory({ active, accessToken, onOpenRoom, onSessionExpired, revision }: Props) {
   const [offset, setOffset] = useState(0);
   const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,6 +82,9 @@ export function RoomDirectory({ active, accessToken, onSessionExpired, revision 
                   <p aria-live="polite">{room.is_open ? accessLabel[room.access] : 'Closed to new requests'}</p>
                 </div>
                 <div className="study-actions">
+                  {(room.access === 'host' || room.access === 'member') && (
+                    <button type="button" onClick={() => onOpenRoom(room)}>Open room</button>
+                  )}
                   {room.access === 'available' && (
                     <button type="button" aria-disabled={busy} onClick={() => void changeRoom(room, 'request')}>Request to join</button>
                   )}

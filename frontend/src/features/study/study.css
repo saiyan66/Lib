@@ -84,7 +84,8 @@
 
 .study-directory-header,
 .study-room-summary,
-.study-request {
+.study-request,
+.study-member {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -99,7 +100,8 @@
 }
 
 .study-room-item,
-.study-request {
+.study-request,
+.study-member {
   padding-block: 0.75rem;
   border-top: 1px solid var(--reader-line);
 }
@@ -157,4 +159,23 @@
 
 .study-pagination {
   margin-top: 0.65rem;
+}
+
+.study-back {
+  margin-bottom: 1rem;
+  padding: 0.4rem 0.65rem;
+  border-color: var(--reader-line);
+  border-radius: 1.5rem;
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+  font-size: 0.82rem;
+}
+
+.study-room-intro h1,
+.study-member span {
+  overflow-wrap: anywhere;
+}
+
+.study-member small {
+  color: var(--reader-muted);
 }
