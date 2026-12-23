@@ -83,7 +83,6 @@ export function DocumentQuestions({
           maxLength={500}
           required
           readOnly={asking || versionChanged}
-          aria-describedby="pdf-question-provider"
         />
         <div className="document-question-actions">
           <button type="submit" disabled={!canAsk}>Ask</button>

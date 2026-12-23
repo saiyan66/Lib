@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import get_current_user
 from app.catalog.versions import require_current_version
 from app.database import engine
-from app.document_qa.provider import AnswerServiceUnavailable, InvalidModelAnswer, generate_answer
+from app.document_qa.provider import AnswerQuotaExceeded, AnswerServiceUnavailable, InvalidModelAnswer, generate_answer
 from app.indexing.search import SearchExcerpt, SearchIndexStatus, index_status_for, search_pages
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Document Q&A"])
@@ -51,6 +51,7 @@ def retrieve_evidence(session: Session, version_id: UUID, question: str) -> list
         401: {"description": "Invalid or missing access token"},
         404: {"description": "Published PDF not found"},
         409: {"description": "The requested version is no longer the current published PDF"},
+        429: {"description": "The answer provider reached its rate or usage limit"},
         502: {"description": "The answer service returned an unusable response"},
         503: {"description": "The database or answer service is unavailable"},
     },
@@ -80,6 +81,10 @@ def answer_question(document_id: UUID, payload: DocumentQuestion, response: Resp
         pages = dict.fromkeys(generated.page_numbers)
         if not answer or not pages or not pages.keys() <= evidence_by_page.keys():
             raise InvalidModelAnswer
+    except AnswerQuotaExceeded as error:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "The answer provider reached its usage limit. Try again later.",
+        ) from error
     except AnswerServiceUnavailable as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
     except InvalidModelAnswer as error:

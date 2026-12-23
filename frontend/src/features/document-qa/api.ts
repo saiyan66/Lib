@@ -24,10 +24,10 @@ export function askPdfQuestion(documentId: string, version: string, question: st
 
     if (response.status === 401) throw new SessionExpiredError();
     if (response.status === 409) throw new ReadingVersionChangedError();
-    if (response.status === 503) {
+    if (response.status === 429 || response.status === 503) {
       const body = await response.json().catch(() => null);
-      throw new AnswerUnavailableError(body?.detail === 'Document answers require an OpenAI API key.'
-        ? 'PDF answers require an OpenAI API key on the server.'
+      throw new AnswerUnavailableError(typeof body?.detail === 'string'
+        ? body.detail
         : 'PDF answers are unavailable. Try again later.');
     }
     if (!response.ok) throw new Error('PDF question failed');
