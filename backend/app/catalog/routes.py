@@ -14,6 +14,7 @@ from app.catalog.models import Document, DocumentKind, DocumentVersion, ReadingP
 from app.catalog.storage import StorageUnavailable, object_is_stored, read_pdf
 from app.catalog.uploads import InvalidPdf, count_pdf_pages, finish_upload, reserve_upload, validate_pdf
 from app.database import engine
+from app.indexing.models import DocumentIndexJob
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Catalogue"])
 MAX_OFFSET = 2**63 - 1  # PostgreSQL accepts offsets as signed 64-bit integers.
@@ -119,6 +120,7 @@ def publish_document(document_id: UUID, response: Response) -> DocumentSummary:
                 if version is None or version.stored_at is None or not object_is_stored(version):
                     raise HTTPException(status.HTTP_409_CONFLICT, "The draft needs a confirmed PDF")
                 document.is_published = True
+                session.add(DocumentIndexJob(version_id=version.id))
 
             summary = DocumentSummary(id=document.id, title=document.title, kind=document.kind)
     except (OperationalError, TimeoutError) as error:

@@ -117,7 +117,7 @@ Treat each numbered item within a phase as a separate slice. For each slice, rec
 
 ### 5. Document Q&A
 
-1. **Index a document version.** Add a worker container that extracts text with page references and records retryable job status in PostgreSQL. Re-running a job for a version should produce one index for that version.
+1. **Index a document version.** Publication queues the confirmed version in the same PostgreSQL transaction. The Dockerized worker verifies the file from private storage and extracts text by its original page number. Jobs are keyed by version and page text is keyed by version and page. A timed claim lets a replacement worker resume interrupted jobs, and the claim attempt prevents an earlier worker from overwriting the result. Storage failures and parsing timeouts can be retried up to three total attempts. Successful page writes and job completion commit together. The parser runs with a 60-second deadline and an 8 MiB extracted-text limit per PDF.
 2. **`POST /api/v1/documents/{id}/questions`** checks access, retrieves excerpts for the selected version, and returns an answer with page citations. Treat document text as untrusted input and return an explicit insufficient-evidence response when retrieval comes up short. Start with PostgreSQL text search and evaluate pgvector with sample questions if semantic retrieval would improve results. [pgvector](https://github.com/pgvector/pgvector)
 
 ### 6. Mobile and focus mode

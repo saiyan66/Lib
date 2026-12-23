@@ -1,5 +1,11 @@
 name: digital-library
 
+x-document-storage: &document_storage_connection
+  DOCUMENT_BUCKET: ${DOCUMENT_BUCKET:-libby-documents}
+  DOCUMENT_STORAGE_ENDPOINT: http://storage:8333
+  AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-libby-local}
+  AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:-libby-local-document-storage}
+
 services:
   web:
     build: ./frontend
@@ -33,13 +39,9 @@ services:
     image: ${COMPOSE_PROJECT_NAME}-backend
     pull_policy: never
     environment:
-      <<: *database_connection
+      <<: [*database_connection, *document_storage_connection]
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      DOCUMENT_BUCKET: ${DOCUMENT_BUCKET:-libby-documents}
-      DOCUMENT_STORAGE_ENDPOINT: http://storage:8333
-      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-libby-local}
-      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:-libby-local-document-storage}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -51,6 +53,21 @@ services:
       interval: 5s
       timeout: 6s
       retries: 10
+
+  worker:
+    image: ${COMPOSE_PROJECT_NAME}-backend
+    pull_policy: never
+    command: ["python", "-m", "app.indexing.worker"]
+    environment:
+      <<: [*database_connection, *document_storage_connection]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      storage:
+        condition: service_started
+    networks: [default, document_storage]
+    mem_limit: 512m
+    restart: unless-stopped
 
   storage:
     image: chrislusf/seaweedfs:4.57
