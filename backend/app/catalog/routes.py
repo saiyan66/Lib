@@ -1,5 +1,5 @@
 from io import BytesIO
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile, status
@@ -13,9 +13,10 @@ from app.auth.dependencies import AuthenticatedAccount, get_current_user, requir
 from app.catalog.models import Document, DocumentKind, DocumentVersion, ReadingProgress
 from app.catalog.storage import StorageUnavailable, object_is_stored, read_pdf
 from app.catalog.uploads import InvalidPdf, count_pdf_pages, finish_upload, reserve_upload, validate_pdf
+from app.catalog.versions import readable_version, require_current_version
 from app.database import engine
-from app.indexing.models import DocumentIndexJob, DocumentIndexStatus
-from app.indexing.search import SearchExcerpt, search_pages
+from app.indexing.models import DocumentIndexJob
+from app.indexing.search import SearchExcerpt, SearchIndexStatus, index_status_for, search_pages
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Catalogue"])
 MAX_OFFSET = 2**63 - 1  # PostgreSQL accepts offsets as signed 64-bit integers.
@@ -51,18 +52,8 @@ class PageSearch(BaseModel):
 
 class PageSearchResults(BaseModel):
     version_id: UUID
-    index_status: Literal[DocumentIndexStatus, "not_queued"]
+    index_status: SearchIndexStatus
     items: list[SearchExcerpt]
-
-
-def readable_version(document_id: UUID):
-    return (
-        select(DocumentVersion)
-        .join(Document)
-        .where(Document.id == document_id, Document.is_published, DocumentVersion.stored_at.is_not(None))
-        .order_by(DocumentVersion.version_number.desc())
-        .limit(1)
-    )
 
 
 @router.post(
@@ -330,14 +321,8 @@ def save_progress(
 def search_document(document_id: UUID, payload: PageSearch, response: Response) -> PageSearchResults:
     try:
         with Session(engine) as session:
-            version = session.scalar(readable_version(document_id))
-            if version is None:
-                raise HTTPException(status.HTTP_404_NOT_FOUND, "Published PDF not found")
-            if version.id != payload.version_id:
-                raise HTTPException(status.HTTP_409_CONFLICT, "Open the current PDF version before searching")
-
-            job = session.get(DocumentIndexJob, version.id)
-            index_status = job.status if job is not None else "not_queued"
+            version = require_current_version(session, document_id, payload.version_id, action="searching")
+            index_status = index_status_for(session, version.id)
             items = search_pages(session, version.id, payload.query, payload.limit) if index_status == "ready" else []
     except (OperationalError, TimeoutError) as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error

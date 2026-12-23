@@ -1,8 +1,13 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from app.indexing.models import DocumentIndexJob, DocumentIndexStatus
+
+SearchIndexStatus = Literal[DocumentIndexStatus, "not_queued"]
 
 
 class SearchExcerpt(BaseModel):
@@ -42,6 +47,11 @@ SEARCH_PAGES = text("""
     FROM matches
     ORDER BY rank DESC, page_number
 """)
+
+
+def index_status_for(session: Session, version_id: UUID) -> SearchIndexStatus:
+    job = session.get(DocumentIndexJob, version_id)
+    return job.status if job is not None else "not_queued"
 
 
 def search_pages(session: Session, version_id: UUID, query: str, limit: int) -> list[SearchExcerpt]:
