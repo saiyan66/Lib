@@ -1,5 +1,5 @@
 from io import BytesIO
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile, status
@@ -14,7 +14,8 @@ from app.catalog.models import Document, DocumentKind, DocumentVersion, ReadingP
 from app.catalog.storage import StorageUnavailable, object_is_stored, read_pdf
 from app.catalog.uploads import InvalidPdf, count_pdf_pages, finish_upload, reserve_upload, validate_pdf
 from app.database import engine
-from app.indexing.models import DocumentIndexJob
+from app.indexing.models import DocumentIndexJob, DocumentIndexStatus
+from app.indexing.search import SearchExcerpt, search_pages
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Catalogue"])
 MAX_OFFSET = 2**63 - 1  # PostgreSQL accepts offsets as signed 64-bit integers.
@@ -40,6 +41,18 @@ class UploadedDocument(DocumentSummary):
 class ProgressUpdate(BaseModel):
     version_id: UUID
     page: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)]
+
+
+class PageSearch(BaseModel):
+    version_id: UUID
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00]+$")]
+    limit: Annotated[int, Field(strict=True, ge=1, le=10)] = 5
+
+
+class PageSearchResults(BaseModel):
+    version_id: UUID
+    index_status: Literal[DocumentIndexStatus, "not_queued"]
+    items: list[SearchExcerpt]
 
 
 def readable_version(document_id: UUID):
@@ -301,3 +314,33 @@ def save_progress(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
 
     return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
+
+
+@router.post(
+    "/{document_id}/search",
+    dependencies=[Depends(get_current_user)],
+    summary="Find relevant passages in the current published PDF",
+    responses={
+        401: {"description": "Invalid or missing access token"},
+        404: {"description": "Published PDF not found"},
+        409: {"description": "The requested version is no longer the current published PDF"},
+        503: {"description": "Database is unavailable"},
+    },
+)
+def search_document(document_id: UUID, payload: PageSearch, response: Response) -> PageSearchResults:
+    try:
+        with Session(engine) as session:
+            version = session.scalar(readable_version(document_id))
+            if version is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Published PDF not found")
+            if version.id != payload.version_id:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Open the current PDF version before searching")
+
+            job = session.get(DocumentIndexJob, version.id)
+            index_status = job.status if job is not None else "not_queued"
+            items = search_pages(session, version.id, payload.query, payload.limit) if index_status == "ready" else []
+    except (OperationalError, TimeoutError) as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+
+    response.headers["Cache-Control"] = "no-store"
+    return PageSearchResults(version_id=payload.version_id, index_status=index_status, items=items)
