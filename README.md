@@ -21,9 +21,10 @@ Open [Libby](http://localhost:8080).
 
 ## Screenshots
 
-[![Ask this PDF with a sample answer and a citation to page 2](docs/ui-preview/ask-pdf.png)](docs/ui-preview/ask-pdf.png)
+[![Study room landing with the quiet greeting, a PDF shelf, and the At the table panel](docs/ui-preview/reader.png)](docs/ui-preview/reader.png)
 
 <p>
-  <a href="docs/ui-preview/reader.png"><img src="docs/ui-preview/reader.png" width="360" alt="Study room with a running shared countdown and a list of members"></a>
-  <a href="docs/ui-preview/admin.png"><img src="docs/ui-preview/admin.png" width="360" alt="Manage documents view with title, document type, and PDF upload fields"></a>
+  <a href="docs/ui-preview/study-room.png"><img src="docs/ui-preview/study-room.png" width="260" alt="Joined study room with a running shared countdown and its members"></a>
+  <a href="docs/ui-preview/ask-pdf.png"><img src="docs/ui-preview/ask-pdf.png" width="260" alt="Ask this PDF with a sample answer and a citation to page 2"></a>
+  <a href="docs/ui-preview/admin.png"><img src="docs/ui-preview/admin.png" width="260" alt="Manage documents view with title, document type, and PDF upload fields"></a>
 </p>

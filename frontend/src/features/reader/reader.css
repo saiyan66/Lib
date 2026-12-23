@@ -7,7 +7,7 @@
   --reader-muted: #655e52;
   --reader-olive: #505b44;
   --reader-serif: Georgia, 'Times New Roman', serif;
-  --reader-gutter: clamp(1.25rem, 4vw, 3.5rem);
+  --reader-gutter: clamp(1.25rem, 3vw, 2.5rem);
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   min-height: 100dvh;
@@ -39,7 +39,7 @@
 }
 
 .reader-spaces {
-  margin-top: 4.2rem;
+  margin-top: 5.8rem;
 }
 
 .reader-spaces p {
@@ -77,6 +77,10 @@
   border-radius: 50%;
   background: var(--reader-olive);
   content: '';
+}
+
+.reader-spaces .reader-design-tab::before {
+  background: #a86548;
 }
 
 .reader-account {
@@ -164,6 +168,22 @@
   padding: clamp(1.65rem, 4vw, 3rem) var(--reader-gutter) 3rem;
 }
 
+.reader-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 18.75rem);
+  align-items: start;
+  gap: clamp(1rem, 2.4vw, 2rem);
+  padding-top: clamp(1.5rem, 2.25vw, 2rem);
+}
+
+.reader-content {
+  min-width: 0;
+}
+
+.reader-dashboard .study-timer {
+  max-width: none;
+}
+
 .reader-intro {
   margin-bottom: 1.25rem;
 }
@@ -175,6 +195,11 @@
 
 .reader-intro h1:focus {
   outline: none;
+}
+
+.reader-landing-intro h1 {
+  font-size: clamp(1.95rem, 3vw, 2.45rem);
+  letter-spacing: -0.034em;
 }
 
 .reader-intro p {
@@ -225,6 +250,41 @@
 
 .reader-session button:focus-visible {
   outline-color: #fbf6eb;
+}
+
+.reader-design-preview {
+  box-sizing: border-box;
+  min-height: 13rem;
+  max-width: 40rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--reader-line);
+  border-radius: 0.85rem;
+  background: radial-gradient(circle, #dcd2bf 1px, transparent 1px) 0 0 / 1rem 1rem, var(--reader-surface);
+}
+
+.reader-design-preview h2 {
+  font: 400 1.5rem / 1.2 var(--reader-serif);
+}
+
+.reader-design-preview p {
+  margin: 0.45rem 0 0.9rem;
+  color: var(--reader-muted);
+  font-size: 0.9rem;
+}
+
+.reader-design-preview button {
+  padding: 0.45rem 0.85rem;
+  border-color: var(--reader-line);
+  border-radius: 1.5rem;
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 1050px) {
+  .reader-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 760px) {

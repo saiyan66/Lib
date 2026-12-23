@@ -9,6 +9,7 @@ type Props = {
   canStart: boolean;
   accessToken: string;
   onStarted: (timer: RoomTimer) => void;
+  onOpenSession?: () => void;
   onSessionExpired: () => void;
 };
 
@@ -17,7 +18,9 @@ function formatTime(seconds: number) {
   return `${minutes}:${(seconds % 60).toString().padStart(2, '0')}`;
 }
 
-export function StudyRoomTimer({ active, reading, roomId, canStart, accessToken, onStarted, onSessionExpired }: Props) {
+export function StudyRoomTimer({
+  active, reading, roomId, canStart, accessToken, onStarted, onOpenSession, onSessionExpired,
+}: Props) {
   const [now, setNow] = useState(() => performance.now());
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState(false);
@@ -81,10 +84,15 @@ export function StudyRoomTimer({ active, reading, roomId, canStart, accessToken,
           {remaining === 0 ? 'Round complete' : remaining === null && !canStart ? 'Waiting for the host' : ''}
         </p>
       </div>
-      {canStart && (
-        <button type="button" aria-disabled={starting || running} onClick={() => void start()}>
-          {starting ? 'Starting…' : 'Start timer'}
-        </button>
+      {(canStart || onOpenSession) && (
+        <div className="study-actions">
+          {canStart && (
+            <button type="button" aria-disabled={starting || running} onClick={() => void start()}>
+              {starting ? 'Starting…' : 'Start timer'}
+            </button>
+          )}
+          {onOpenSession && <button type="button" onClick={onOpenSession}>View session</button>}
+        </div>
       )}
       {error && <p className="study-timer-error" role="alert">Could not start the timer. Try again.</p>}
     </section>
