@@ -1,0 +1,63 @@
+.pdf-back {
+  margin-bottom: 1rem;
+}
+
+.pdf-reader h1 {
+  overflow-wrap: anywhere;
+}
+
+.pdf-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--reader-line);
+  border-radius: 0.65rem;
+  background: var(--reader-surface);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-controls button,
+.pdf-back,
+.pdf-save-status button {
+  padding: 0.4rem 0.65rem;
+  border-color: var(--reader-line);
+  border-radius: 1.5rem;
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+  font-size: 0.82rem;
+}
+
+.pdf-controls button[aria-disabled='true'] {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.pdf-save-status {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding-block: 0.25rem;
+  color: var(--reader-muted);
+  font-size: 0.85rem;
+}
+
+.pdf-page {
+  display: grid;
+  min-width: 0;
+  place-items: center;
+  border-radius: 0.65rem;
+  background: var(--reader-rail);
+}
+
+.pdf-page canvas {
+  max-width: 100%;
+  height: auto;
+  background: white;
+  box-shadow: 0 2px 6px #2e2b2524;
+}

@@ -1,0 +1,91 @@
+.document-questions {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--reader-line);
+  border-radius: 0.65rem;
+  background: var(--reader-surface);
+}
+
+.document-questions summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.document-questions form {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 40rem;
+  margin-top: 0.85rem;
+}
+
+.document-questions label {
+  font-size: 0.85rem;
+}
+
+.document-questions textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.5rem;
+  resize: vertical;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #a8a18e;
+  border-radius: 0.45rem;
+  background: #fdfbf6;
+  color: inherit;
+  font: inherit;
+}
+
+.document-questions :is(summary, textarea):focus-visible {
+  outline: 2px solid var(--reader-olive);
+  outline-offset: 2px;
+}
+
+.document-question-actions,
+.document-citations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+}
+
+.document-questions button {
+  padding: 0.4rem 0.75rem;
+  border-radius: 1.5rem;
+  font-size: 0.85rem;
+}
+
+.document-questions button[type='submit'] {
+  border-color: var(--reader-olive);
+  background: var(--reader-olive);
+}
+
+.document-question-feedback,
+.document-question-error {
+  max-width: 42rem;
+  margin: 0.85rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 0.9rem;
+}
+
+.document-question-feedback:empty {
+  margin: 0;
+}
+
+.document-question-error {
+  color: #8c3021;
+}
+
+.document-citations {
+  margin: 0.65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document-citations button {
+  border-color: var(--reader-line);
+  background: transparent;
+  color: var(--reader-ink);
+}
