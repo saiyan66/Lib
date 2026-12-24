@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { SessionExpiredError } from '../auth/api';
 import {
-  createStudyRoom, StudyRoomRequestConflict, type CreateRoomDetails, type RoomMetadata, type RoomVisibility, type StudyRoom,
+  createStudyRoom, StudyRoomRequestConflict, type CreateRoomDetails, type RoomMetadata, type RoomSummary, type RoomVisibility, type StudyRoom,
 } from './api';
+import { JoinByCodeForm } from './JoinByCodeForm';
 import { RoomDirectory } from './RoomDirectory';
 import './study.css';
 
@@ -90,6 +91,10 @@ export function StudyRooms({ active, accessToken, headingRef, onOpenRoom, onSess
     setError(null);
   }
 
+  function openListedRoom(summary: RoomSummary) {
+    onOpenRoom({ ...summary, isHost: summary.access === 'host' });
+  }
+
   return (
     <div hidden={!active}>
       <div className="reader-intro">
@@ -97,10 +102,16 @@ export function StudyRooms({ active, accessToken, headingRef, onOpenRoom, onSess
         <p>Find an open room or create your own.</p>
       </div>
 
+      <JoinByCodeForm
+        accessToken={accessToken}
+        onRequest={() => setRoomRevision((revision) => revision + 1)}
+        onOpenRoom={openListedRoom}
+        onSessionExpired={onSessionExpired}
+      />
       <RoomDirectory
         active={active}
         accessToken={accessToken}
-        onOpenRoom={(summary) => onOpenRoom({ ...summary, isHost: summary.access === 'host' })}
+        onOpenRoom={openListedRoom}
         onSessionExpired={onSessionExpired}
         revision={roomRevision}
       />

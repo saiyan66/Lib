@@ -4,6 +4,8 @@ import type { AuthSession } from '../auth/api';
 import type { CatalogueDocument } from '../catalogue/api';
 import { Catalogue } from '../catalogue/Catalogue';
 import { AtTheTable } from '../study/AtTheTable';
+import { PrivateRoomInvite, PublicRoomCode } from '../study/RoomSharing';
+import { StudyNotifications } from '../study/StudyNotifications';
 import { StudyRooms, type OpenedStudyRoom } from '../study/StudyRooms';
 import { StudyRoomTimer } from '../study/StudyRoomTimer';
 import { useStudyRoom } from '../study/useStudyRoom';
@@ -96,7 +98,17 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
               <button type="button" disabled={savingPage} aria-current={managing ? 'page' : undefined} onClick={() => navigate('manage')}>Manage documents</button>
             )}
           </nav>
-          <button type="button" className="reader-sign-out" onClick={onSignOut}>Sign out</button>
+          <div className="reader-header-actions">
+            <StudyNotifications
+              accessToken={session.accessToken}
+              onSessionExpired={onSessionExpired}
+              onAccepted={(room) => {
+                selectRoom({ ...room, isHost: false });
+                navigate('study');
+              }}
+            />
+            <button type="button" className="reader-sign-out" onClick={onSignOut}>Sign out</button>
+          </div>
         </header>
 
         <main className={`reader-main${showTable ? ' reader-dashboard' : ''}`}>
@@ -137,6 +149,10 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
                 <button type="button" onClick={() => navigate('study')}>Browse rooms</button>
               </section>
             ))}
+            {showingRoom && openRoom.isHost && roomDetail?.visibility === 'private' && (
+              <PrivateRoomInvite key={`invite-${openRoom.id}`} roomId={openRoom.id} accessToken={session.accessToken} onSessionExpired={onSessionExpired} />
+            )}
+            {showingRoom && roomDetail?.join_code && <PublicRoomCode key={`code-${openRoom.id}`} code={roomDetail.join_code} />}
             {view === 'library' && !openDocument && (
               <div className="reader-intro">
                 <h1 ref={heading} tabIndex={-1}>Library</h1>

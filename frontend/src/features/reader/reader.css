@@ -145,6 +145,13 @@
   font-weight: 650;
 }
 
+.reader-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-inline-start: auto;
+}
+
 .reader-sign-out {
   padding: 0.45rem 0.95rem;
   border: 1px solid var(--reader-line);
@@ -335,6 +342,8 @@
 
   .reader-header {
     min-height: 3.45rem;
+    flex-wrap: wrap;
+    padding-block: 0.35rem;
   }
 
   .reader-tabs {

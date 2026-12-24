@@ -4,11 +4,12 @@ import json
 import os
 import secrets
 import unittest
+from base64 import urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 
@@ -39,9 +40,9 @@ class StudyRoomTests(unittest.TestCase):
             raise RuntimeError("Use the dedicated library_study_rooms_test database")
         self.account_id, self.token = self.create_reader()
 
-    def create_reader(self):
+    def create_reader(self, email=None):
         credentials = {
-            "email": f"room-test-{uuid4()}@example.com",
+            "email": email or f"room-test-{uuid4()}@example.com",
             "password": secrets.token_urlsafe(24),
         }
         status, account = post("auth/register", credentials)
@@ -235,6 +236,106 @@ class StudyRoomTests(unittest.TestCase):
             self.assertIn(room_id, [item["id"] for item in page["items"]])
         self.assertEqual(request(path, token=other)[0], 404)
         self.assertNotIn(room_id, [item["id"] for item in request("study-rooms", token=other)[1]["items"]])
+
+    def test_public_room_codes_use_the_existing_approval_flow(self):
+        guest_id, guest = self.create_reader()
+        _, room = post("study-rooms", {"name": "Share this room"}, token=self.token, key=uuid4())
+        _, second = post("study-rooms", {"name": "Different public room"}, token=self.token, key=uuid4())
+        _, private = post("study-rooms", {"name": "Private room", "visibility": "private"}, token=self.token, key=uuid4())
+        room_path = f"study-rooms/{room['id']}"
+        status, detail = request(room_path, token=self.token)
+        self.assertEqual(status, 200)
+        code = detail["join_code"]
+        self.assertEqual(len(code), 22)
+        self.assertNotEqual(code, request(f"study-rooms/{second['id']}", token=self.token)[1]["join_code"])
+        self.assertIsNone(request(f"study-rooms/{private['id']}", token=self.token)[1]["join_code"])
+
+        code_path = "study-rooms/join-by-code"
+        self.assertEqual(request(code_path, {"code": code}, method="PUT")[0], 401)
+        self.assertEqual(request(code_path, {"code": "wrong"}, token=guest, method="PUT")[0], 422)
+        private_code = urlsafe_b64encode(UUID(private["id"]).bytes).decode().rstrip("=")
+        unknown_code = urlsafe_b64encode(uuid4().bytes).decode().rstrip("=")
+        unavailable = request(code_path, {"code": unknown_code}, token=guest, method="PUT")
+        self.assertEqual(unavailable[0], 404)
+        self.assertEqual(request(code_path, {"code": private_code}, token=guest, method="PUT"), unavailable)
+
+        status, summary = request(code_path, {"code": f" {code} "}, token=guest, method="PUT")
+        self.assertEqual(status, 200)
+        self.assertEqual((summary["id"], summary["access"]), (room["id"], "pending"))
+        self.assertEqual(request(code_path, {"code": code}, token=guest, method="PUT"), (200, summary))
+        self.assertEqual(request(room_path, token=guest)[0], 404)
+        status, review = request(f"{room_path}/join-requests", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual([item["user_id"] for item in review["items"]], [guest_id])
+        self.assertEqual(request(
+            f"{room_path}/join-requests/{guest_id}", {"decision": "approved"}, token=self.token, method="PUT",
+        )[0], 200)
+        self.assertEqual(request(code_path, {"code": code}, token=guest, method="PUT")[1]["access"], "member")
+        self.assertIsNone(request(room_path, token=guest)[1]["join_code"])
+        self.assertEqual(request(f"{room_path}/open", {"is_open": False}, token=self.token, method="PUT")[0], 200)
+        self.assertEqual(request(code_path, {"code": code}, token=guest, method="PUT"), unavailable)
+        self.assertEqual(request(room_path, token=guest)[0], 200)
+
+    def test_private_invitations_are_delivered_and_decided_by_the_recipient_only(self):
+        email = f"invitee-{uuid4()}@example.com"
+        guest_id, guest = self.create_reader(email)
+        _, outsider = self.create_reader()
+        payload = {"name": "Private reading", "description": "Read chapter two.", "visibility": "private"}
+        _, room = post("study-rooms", payload, token=self.token, key=uuid4())
+        _, second = post("study-rooms", {**payload, "name": "Decline this room"}, token=self.token, key=uuid4())
+        _, public = post("study-rooms", {"name": "Public reading"}, token=self.token, key=uuid4())
+        path = f"study-rooms/{room['id']}"
+        send = f"{path}/invitations"
+        inbox = "study-room-invitations"
+        invite = {"email": email.upper()}
+
+        self.assertEqual(post(send, invite)[0], 401)
+        self.assertEqual(post(send, invite, token=outsider)[0], 404)
+        self.assertEqual(post(f"study-rooms/{public['id']}/invitations", invite, token=self.token)[0], 404)
+        self.assertEqual(post(send, {"email": "unknown@example.com"}, token=self.token)[0], 404)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: post(send, invite, token=self.token), range(2)))
+        self.assertEqual(results, [(200, {"status": "pending"})] * 2)
+        self.assertEqual(post(f"study-rooms/{second['id']}/invitations", invite, token=self.token)[0], 200)
+        self.assertEqual(request(inbox)[0], 401)
+        for token in (outsider, self.token):
+            self.assertEqual(request(inbox, token=token), (200, {"items": [], "next_offset": None}))
+        self.assertEqual(request(path, token=guest)[0], 404)
+        self.assertNotIn(room["id"], [item["id"] for item in request("study-rooms?limit=100", token=guest)[1]["items"]])
+        self.assertEqual(request(f"{path}/join-request", token=guest, method="PUT")[0], 404)
+
+        status, page = request(f"{inbox}?limit=1", token=guest)
+        self.assertEqual(status, 200)
+        self.assertEqual(page["next_offset"], 1)
+        self.assertEqual(page["items"][0]["room"]["id"], second["id"])
+        _, next_page = request(f"{inbox}?limit=1&offset=1", token=guest)
+        self.assertIsNone(next_page["next_offset"])
+        opportunity = next_page["items"][0]
+        self.assertEqual(opportunity["room"]["id"], room["id"])
+        self.assertEqual(opportunity["room"]["description"], payload["description"])
+        decision_path = f"{inbox}/{opportunity['id']}"
+        acceptance = {"decision": "accepted"}
+        decline = {"decision": "declined"}
+        for token in (outsider, self.token):
+            self.assertEqual(request(decision_path, acceptance, token=token, method="PUT")[0], 404)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: request(decision_path, acceptance, token=guest, method="PUT"), range(2)))
+        self.assertEqual(results, [(200, {"status": "accepted"})] * 2)
+        self.assertEqual(request(decision_path, decline, token=guest, method="PUT")[0], 409)
+        self.assertEqual(post(send, invite, token=self.token)[0], 409)
+        status, detail = request(path, token=guest)
+        self.assertEqual(status, 200)
+        self.assertCountEqual([member["user_id"] for member in detail["members"]], [self.account_id, guest_id])
+        self.assertEqual(request(path, token=outsider)[0], 404)
+
+        pending = request(inbox, token=guest)[1]["items"]
+        self.assertEqual([item["room"]["id"] for item in pending], [second["id"]])
+        self.assertEqual(
+            request(f"{inbox}/{pending[0]['id']}", decline, token=guest, method="PUT"),
+            (200, {"status": "declined"}),
+        )
+        self.assertEqual(request(f"study-rooms/{second['id']}", token=guest)[0], 404)
+        self.assertEqual(request(inbox, token=guest), (200, {"items": [], "next_offset": None}))
 
     def test_host_starts_one_timer_that_members_can_read(self):
         guest_id, guest = self.create_reader()

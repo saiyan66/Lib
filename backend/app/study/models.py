@@ -9,6 +9,7 @@ from app.auth.models import User
 from app.database import Base
 
 JoinRequestStatus = Literal["pending", "approved", "declined"]
+InvitationStatus = Literal["pending", "accepted", "declined"]
 RoomVisibility = Literal["public", "private"]
 
 
@@ -59,3 +60,17 @@ class StudyRoomJoinRequest(Base):
     user_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id, ondelete="CASCADE"), primary_key=True, index=True)
     status: Mapped[JoinRequestStatus] = mapped_column(sa.String(8), server_default="pending")
     requested_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now())
+
+
+class StudyRoomInvitation(Base):
+    __tablename__ = "study_room_invitations"
+    __table_args__ = (
+        sa.UniqueConstraint("room_id", "recipient_id", name="uq_study_room_invitations_room_recipient"),
+        sa.CheckConstraint("status IN ('pending', 'accepted', 'declined')", name="ck_study_room_invitation_status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    room_id: Mapped[UUID] = mapped_column(sa.ForeignKey(StudyRoom.id, ondelete="CASCADE"))
+    recipient_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id, ondelete="CASCADE"), index=True)
+    status: Mapped[InvitationStatus] = mapped_column(sa.String(8), server_default="pending")
+    sent_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now())

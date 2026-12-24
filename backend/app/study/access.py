@@ -1,23 +1,20 @@
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from pydantic import BaseModel, StrictBool
+from fastapi import APIRouter, HTTPException, Query, Response, status
+from pydantic import BaseModel, StrictBool, StringConstraints
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import AuthenticatedAccount, get_current_user
 from app.auth.models import User
-from app.database import engine
+from app.study.codes import room_code, room_id_from_code
 from app.study.models import JoinRequestStatus, StudyRoom, StudyRoomJoinRequest, StudyRoomMember
 from app.study.schemas import RoomMetadata
+from app.study.service import Reader, hosted_room, study_transaction
 
 router = APIRouter(prefix="/api/v1/study-rooms", tags=["Study rooms"])
-Reader = Annotated[AuthenticatedAccount, Depends(get_current_user)]
 RoomAccess = Literal["available", "host", "member", "pending", "declined"]
 ROOM_TIMER_DURATION = timedelta(minutes=25)
 PUBLIC_REQUESTS_ALLOWED = and_(StudyRoom.visibility == "public", StudyRoom.is_open)
@@ -46,6 +43,7 @@ class RoomTimer(BaseModel):
 
 class RoomDetail(RoomMetadata):
     is_open: bool
+    join_code: str | None
     members: list[RoomMember]
     next_offset: int | None
     timer: RoomTimer | None
@@ -54,6 +52,10 @@ class RoomDetail(RoomMetadata):
 
 class AccessStatus(BaseModel):
     access: RoomAccess
+
+
+class JoinByCode(BaseModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9_-]{22}$")]
 
 
 class RoomAvailability(BaseModel):
@@ -77,25 +79,6 @@ class RequestDecision(BaseModel):
 
 class DecisionStatus(BaseModel):
     status: Literal["approved", "declined"]
-
-
-@contextmanager
-def study_transaction():
-    try:
-        with Session(engine) as session, session.begin():
-            yield session
-    except (OperationalError, TimeoutError) as error:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
-
-
-def hosted_room(session: Session, room_id: UUID, host_id: UUID, *, lock: bool = False) -> StudyRoom:
-    statement = select(StudyRoom).where(StudyRoom.id == room_id, StudyRoom.host_id == host_id)
-    if lock:
-        statement = statement.with_for_update()
-    room = session.scalar(statement)
-    if room is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Study room not found")
-    return room
 
 
 def access_for(room: StudyRoom, reader_id: UUID, member_id: UUID | None, request_status: JoinRequestStatus | None) -> RoomAccess:
@@ -182,6 +165,7 @@ def read_room(
             description=room.description,
             visibility=room.visibility,
             is_open=room.is_open,
+            join_code=room_code(room.id) if room.visibility == "public" and room.host_id == reader.id else None,
             members=[
                 RoomMember(user_id=user_id, display_name=email.partition("@")[0], is_host=user_id == room.host_id)
                 for user_id, email in rows[:limit]
@@ -228,28 +212,42 @@ def set_room_availability(room_id: UUID, availability: RoomAvailability, host: R
     return availability
 
 
+def request_public_membership(session: Session, room_id: UUID | None, reader_id: UUID) -> RoomSummary:
+    # Serialize availability changes and membership decisions with new requests.
+    room = session.scalar(select(StudyRoom).join(User, User.id == StudyRoom.host_id).where(
+        StudyRoom.id == room_id, PUBLIC_REQUESTS_ALLOWED, User.is_active,
+    ).with_for_update(of=StudyRoom))
+    if room is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Study room not found")
+
+    membership = session.get(StudyRoomMember, (room.id, reader_id))
+    request = session.get(StudyRoomJoinRequest, (room.id, reader_id))
+    access = access_for(room, reader_id, membership.user_id if membership else None, request.status if request else None)
+    if access == "available":
+        if request is None:
+            session.add(StudyRoomJoinRequest(room_id=room.id, user_id=reader_id))
+        access = "pending"
+    return RoomSummary(
+        id=room.id, name=room.name, description=room.description,
+        visibility=room.visibility, is_open=room.is_open, access=access,
+    )
+
+
+@router.put("/join-by-code", summary="Request membership in an open public room using its code")
+def request_to_join_by_code(payload: JoinByCode, reader: Reader, response: Response) -> RoomSummary:
+    with study_transaction() as session:
+        summary = request_public_membership(session, room_id_from_code(payload.code), reader.id)
+    response.headers["Cache-Control"] = "no-store"
+    return summary
+
+
 @router.put("/{room_id}/join-request", summary="Request membership in an open public room")
 def request_to_join(room_id: UUID, reader: Reader, response: Response) -> AccessStatus:
     with study_transaction() as session:
-        # Serialize availability changes and membership decisions with new requests.
-        room = session.scalar(select(StudyRoom).join(User, User.id == StudyRoom.host_id).where(
-            StudyRoom.id == room_id, PUBLIC_REQUESTS_ALLOWED, User.is_active,
-        ).with_for_update(of=StudyRoom))
-        if room is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Study room not found")
-
-        if room.host_id == reader.id:
-            access: RoomAccess = "host"
-        elif session.get(StudyRoomMember, (room_id, reader.id)) is not None:
-            access = "member"
-        else:
-            pending = session.get(StudyRoomJoinRequest, (room_id, reader.id))
-            if pending is None:
-                session.add(StudyRoomJoinRequest(room_id=room_id, user_id=reader.id))
-            access = "declined" if pending is not None and pending.status == "declined" else "pending"
+        summary = request_public_membership(session, room_id, reader.id)
 
     response.headers["Cache-Control"] = "no-store"
-    return AccessStatus(access=access)
+    return AccessStatus(access=summary.access)
 
 
 @router.get("/{room_id}/join-requests", summary="List pending requests for a room you host")

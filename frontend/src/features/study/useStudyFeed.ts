@@ -3,6 +3,7 @@ import { SessionExpiredError } from '../auth/api';
 
 export function useStudyFeed<T>(
   active: boolean, load: (signal: AbortSignal) => Promise<T>, onSessionExpired: () => void, revision = 0,
+  pollInterval: number | null = 12_000,
 ) {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
@@ -34,7 +35,7 @@ export function useStudyFeed<T>(
         }
         setFailed(true);
       }
-      if (!controller.signal.aborted) timer = window.setTimeout(() => void poll(), 12_000);
+      if (!controller.signal.aborted && pollInterval !== null) timer = window.setTimeout(() => void poll(), pollInterval);
     }
 
     void poll();
@@ -43,7 +44,7 @@ export function useStudyFeed<T>(
       window.clearTimeout(timer);
       currentPoll.current = null;
     };
-  }, [active, attempt, load, onSessionExpired, revision]);
+  }, [active, attempt, load, onSessionExpired, pollInterval, revision]);
 
   return { data, failed, refresh, setData };
 }

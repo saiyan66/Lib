@@ -12,6 +12,7 @@ export type RoomMember = { user_id: string; display_name: string; is_host: boole
 export type RoomTimer = { started_at: string; ends_at: string };
 export type RoomDetail = RoomMetadata & {
   is_open: boolean;
+  join_code: string | null;
   members: RoomMember[];
   next_offset: number | null;
   timer: RoomTimer | null;
@@ -20,12 +21,18 @@ export type RoomDetail = RoomMetadata & {
 export type JoinRequest = { user_id: string; requester_name: string; requested_at: string };
 export type JoinRequestPage = { items: JoinRequest[]; next_offset: number | null };
 export type JoinDecision = 'approved' | 'declined';
+export type InvitationDecision = 'accepted' | 'declined';
+export type RoomInvitation = { id: string; room: RoomMetadata; host_name: string; sent_at: string };
+export type InvitationPage = { items: RoomInvitation[]; next_offset: number | null };
 export class StudyRoomRequestConflict extends Error {}
+export class StudyRoomNotFound extends Error {}
 
 export const ROOM_PAGE_SIZE = 20;
 export const REQUEST_PAGE_SIZE = 20;
 export const MEMBER_PAGE_SIZE = 20;
+export const INVITATION_PAGE_SIZE = 20;
 const roomsPath = '/api/v1/study-rooms';
+const invitationsPath = '/api/v1/study-room-invitations';
 
 function studyRequest<Result>(path: string, accessToken: string, abort: AbortSignal, options: RequestInit = {}): Promise<Result> {
   return withDeadline(abort, 10_000, async (signal) => {
@@ -40,6 +47,7 @@ function studyRequest<Result>(path: string, accessToken: string, abort: AbortSig
     });
 
     if (response.status === 401) throw new SessionExpiredError();
+    if (response.status === 404) throw new StudyRoomNotFound();
     if (response.status === 409) throw new StudyRoomRequestConflict();
     if (!response.ok) throw new Error('Study room request failed');
     return response.json();
@@ -68,6 +76,12 @@ export function sendJoinRequest(roomId: string, accessToken: string, abort: Abor
   return studyRequest<{ access: RoomAccess }>(`${roomsPath}/${roomId}/join-request`, accessToken, abort, { method: 'PUT' });
 }
 
+export function joinRoomByCode(code: string, accessToken: string, abort: AbortSignal) {
+  return studyRequest<RoomSummary>(`${roomsPath}/join-by-code`, accessToken, abort, {
+    method: 'PUT', body: JSON.stringify({ code }),
+  });
+}
+
 export function setRoomAvailability(roomId: string, isOpen: boolean, accessToken: string, abort: AbortSignal) {
   return studyRequest<{ is_open: boolean }>(`${roomsPath}/${roomId}/open`, accessToken, abort, {
     method: 'PUT', body: JSON.stringify({ is_open: isOpen }),
@@ -80,6 +94,22 @@ export function loadJoinRequests(roomId: string, offset: number, accessToken: st
 
 export function decideJoinRequest(roomId: string, userId: string, decision: JoinDecision, accessToken: string, abort: AbortSignal) {
   return studyRequest<{ status: JoinDecision }>(`${roomsPath}/${roomId}/join-requests/${userId}`, accessToken, abort, {
+    method: 'PUT', body: JSON.stringify({ decision }),
+  });
+}
+
+export function sendRoomInvitation(roomId: string, email: string, accessToken: string, abort: AbortSignal) {
+  return studyRequest<{ status: 'pending' }>(`${roomsPath}/${roomId}/invitations`, accessToken, abort, {
+    method: 'POST', body: JSON.stringify({ email }),
+  });
+}
+
+export function loadRoomInvitations(offset: number, accessToken: string, abort: AbortSignal) {
+  return studyRequest<InvitationPage>(`${invitationsPath}?limit=${INVITATION_PAGE_SIZE}&offset=${offset}`, accessToken, abort);
+}
+
+export function respondToRoomInvitation(id: string, decision: InvitationDecision, accessToken: string, abort: AbortSignal) {
+  return studyRequest<{ status: InvitationDecision }>(`${invitationsPath}/${id}`, accessToken, abort, {
     method: 'PUT', body: JSON.stringify({ decision }),
   });
 }
