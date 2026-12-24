@@ -59,6 +59,18 @@ class StudyRoomTests(unittest.TestCase):
                 self.assertEqual(post("study-rooms", {"name": name}, token=self.token, key=uuid4())[0], 422)
         self.assertEqual(post("study-rooms", {"name": "Reading group"}, token=self.token)[0], 422)
 
+    def test_invalid_room_descriptions_and_visibility_are_rejected(self):
+        for details in (
+            {"description": "  \n  "},
+            {"description": "a" * 501},
+            {"description": "invalid\u0000description"},
+            {"visibility": "unlisted"},
+            {"visibility": None},
+        ):
+            with self.subTest(details=details):
+                payload = {"name": "Reading group", **details}
+                self.assertEqual(post("study-rooms", payload, token=self.token, key=uuid4())[0], 422)
+
     def test_concurrent_retry_creates_one_room_and_host_membership(self):
         key = uuid4()
 
@@ -71,6 +83,8 @@ class StudyRoomTests(unittest.TestCase):
         room = results[0][1]
         self.assertEqual(room, results[1][1])
         self.assertEqual(room["name"], "Reading group")
+        self.assertEqual(room["visibility"], "public")
+        self.assertIsNone(room["description"])
         self.assertEqual(post("study-rooms", {"name": "Another room"}, token=self.token, key=key)[0], 409)
 
         with psycopg.connect() as connection:
@@ -91,10 +105,48 @@ class StudyRoomTests(unittest.TestCase):
         self.assertEqual((original_status, other_status), (201, 201))
         self.assertNotEqual(original["id"], other["id"])
 
+    def test_private_room_metadata_and_membership_stay_private(self):
+        _, outsider = self.create_reader()
+        key = uuid4()
+        payload = {"name": "Personal study", "description": "  Review chapter one.  ", "visibility": "private"}
+        status, room = post("study-rooms", payload, token=self.token, key=key)
+        self.assertEqual(status, 201)
+        self.assertEqual(room["description"], "Review chapter one.")
+        self.assertEqual(room["visibility"], "private")
+        self.assertEqual(post("study-rooms", {**payload, "description": room["description"]}, token=self.token, key=key), (201, room))
+        for changes in ({"visibility": "public"}, {"description": "A new description"}):
+            self.assertEqual(post("study-rooms", {**payload, **changes}, token=self.token, key=key)[0], 409)
+
+        path = f"study-rooms/{room['id']}"
+        status, directory = request("study-rooms", token=self.token)
+        self.assertEqual(status, 200)
+        card = next(item for item in directory["items"] if item["id"] == room["id"])
+        self.assertEqual((card["access"], card["visibility"], card["description"]), ("host", "private", room["description"]))
+        self.assertTrue(card["is_open"])
+        status, detail = request(path, token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual((detail["visibility"], detail["description"]), ("private", room["description"]))
+        self.assertEqual([member["user_id"] for member in detail["members"]], [self.account_id])
+        self.assertEqual(post(f"{path}/timer/start", None, token=self.token)[0], 200)
+
+        status, directory = request("study-rooms?limit=100", token=outsider)
+        self.assertEqual(status, 200)
+        self.assertNotIn(room["id"], [item["id"] for item in directory["items"]])
+        missing_path = f"study-rooms/{uuid4()}"
+        self.assertEqual(request(path, token=outsider), request(missing_path, token=outsider))
+        self.assertEqual(request(path, token=outsider)[0], 404)
+        self.assertEqual(
+            request(f"{path}/join-request", token=outsider, method="PUT"),
+            request(f"{missing_path}/join-request", token=outsider, method="PUT"),
+        )
+        self.assertEqual(request(f"{path}/join-request", token=outsider, method="PUT")[0], 404)
+        self.assertEqual(request(f"{path}/join-requests", token=self.token), (200, {"items": [], "next_offset": None}))
+
     def test_room_discovery_request_approval_and_membership(self):
         guest_id, guest = self.create_reader()
         _, other = self.create_reader()
-        status, room = post("study-rooms", {"name": "Joinable room"}, token=self.token, key=uuid4())
+        payload = {"name": "Joinable room", "description": "Read together.", "visibility": "public"}
+        status, room = post("study-rooms", payload, token=self.token, key=uuid4())
         self.assertEqual(status, 201)
         room_id = room["id"]
         path = f"study-rooms/{room_id}"
@@ -104,6 +156,8 @@ class StudyRoomTests(unittest.TestCase):
             self.assertEqual(status, 200)
             card = next(item for item in page["items"] if item["id"] == room_id)
             self.assertEqual(card["access"], expected)
+            self.assertEqual(card["visibility"], "public")
+            self.assertEqual(card["description"], payload["description"])
             self.assertNotIn("email", card)
 
         self.assertEqual(request("study-rooms")[0], 401)

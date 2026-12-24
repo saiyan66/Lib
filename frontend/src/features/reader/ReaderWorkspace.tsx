@@ -47,7 +47,9 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
     roomId: openRoom?.id ?? null, offset: memberOffset, active: showTable,
     accessToken: session.accessToken, onSessionExpired,
   });
-  const roomName = roomSession.reading?.detail.name ?? openRoom?.name ?? null;
+  const roomDetail = roomSession.reading?.detail;
+  const currentRoom = roomDetail ?? openRoom;
+  const roomName = currentRoom?.name ?? null;
 
   useEffect(() => {
     if (managing) adminHeading.current?.focus();
@@ -109,7 +111,9 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
               <div className="reader-intro study-room-intro">
                 <button type="button" className="study-back" onClick={() => selectRoom(null)}>Back to rooms</button>
                 <h1 ref={heading} tabIndex={-1}>{roomName}</h1>
-                {roomSession.reading?.detail.is_open === false && <p>Closed to new requests</p>}
+                {currentRoom?.description && <p className="study-room-description">{currentRoom.description}</p>}
+                {currentRoom?.visibility === 'private' && <p>Private room</p>}
+                {roomDetail?.visibility === 'public' && !roomDetail.is_open && <p>Closed to new requests</p>}
               </div>
             )}
             {showTable && (openRoom ? (

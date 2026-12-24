@@ -79,7 +79,10 @@ export function RoomDirectory({ active, accessToken, onOpenRoom, onSessionExpire
               <div className="study-room-summary">
                 <div className="study-room-name">
                   <h3>{room.name}</h3>
-                  <p aria-live="polite">{room.is_open ? accessLabel[room.access] : 'Closed to new requests'}</p>
+                  <p aria-live="polite">
+                    {room.visibility === 'private' ? 'Private room' : room.is_open ? accessLabel[room.access] : 'Closed to new requests'}
+                  </p>
+                  {room.description && <p className="study-room-description">{room.description}</p>}
                 </div>
                 <div className="study-actions">
                   {(room.access === 'host' || room.access === 'member') && (
@@ -88,7 +91,7 @@ export function RoomDirectory({ active, accessToken, onOpenRoom, onSessionExpire
                   {room.access === 'available' && (
                     <button type="button" aria-disabled={busy} onClick={() => void changeRoom(room, 'request')}>Request to join</button>
                   )}
-                  {room.access === 'host' && (
+                  {room.access === 'host' && room.visibility === 'public' && (
                     <>
                       <button
                         type="button"
@@ -105,7 +108,7 @@ export function RoomDirectory({ active, accessToken, onOpenRoom, onSessionExpire
                   )}
                 </div>
               </div>
-              {expandedRoom === room.id && room.access === 'host' && (
+              {expandedRoom === room.id && room.access === 'host' && room.visibility === 'public' && (
                 <JoinRequests active={active} roomId={room.id} accessToken={accessToken} onSessionExpired={onSessionExpired} />
               )}
             </li>

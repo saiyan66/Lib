@@ -1,15 +1,16 @@
 import { withDeadline } from '../../shared/withDeadline';
 import { SessionExpiredError } from '../auth/api';
 
-export type StudyRoom = { id: string; name: string; created_at: string };
+export type RoomVisibility = 'public' | 'private';
+export type RoomMetadata = { id: string; name: string; description: string | null; visibility: RoomVisibility };
+export type CreateRoomDetails = { name: string; description: string; visibility: RoomVisibility };
+export type StudyRoom = RoomMetadata & { created_at: string };
 export type RoomAccess = 'available' | 'host' | 'member' | 'pending' | 'declined';
-export type RoomSummary = { id: string; name: string; is_open: boolean; access: RoomAccess };
+export type RoomSummary = RoomMetadata & { is_open: boolean; access: RoomAccess };
 export type RoomPage = { items: RoomSummary[]; next_offset: number | null };
 export type RoomMember = { user_id: string; display_name: string; is_host: boolean };
 export type RoomTimer = { started_at: string; ends_at: string };
-export type RoomDetail = {
-  id: string;
-  name: string;
+export type RoomDetail = RoomMetadata & {
   is_open: boolean;
   members: RoomMember[];
   next_offset: number | null;
@@ -45,9 +46,9 @@ function studyRequest<Result>(path: string, accessToken: string, abort: AbortSig
   });
 }
 
-export function createStudyRoom(name: string, key: string, accessToken: string, abort: AbortSignal) {
+export function createStudyRoom(details: CreateRoomDetails, key: string, accessToken: string, abort: AbortSignal) {
   return studyRequest<StudyRoom>(roomsPath, accessToken, abort, {
-    method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ name }),
+    method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(details),
   });
 }
 

@@ -14,16 +14,16 @@ from app.auth.dependencies import AuthenticatedAccount, get_current_user
 from app.auth.models import User
 from app.database import engine
 from app.study.models import JoinRequestStatus, StudyRoom, StudyRoomJoinRequest, StudyRoomMember
+from app.study.schemas import RoomMetadata
 
 router = APIRouter(prefix="/api/v1/study-rooms", tags=["Study rooms"])
 Reader = Annotated[AuthenticatedAccount, Depends(get_current_user)]
 RoomAccess = Literal["available", "host", "member", "pending", "declined"]
 ROOM_TIMER_DURATION = timedelta(minutes=25)
+PUBLIC_REQUESTS_ALLOWED = and_(StudyRoom.visibility == "public", StudyRoom.is_open)
 
 
-class RoomSummary(BaseModel):
-    id: UUID
-    name: str
+class RoomSummary(RoomMetadata):
     is_open: bool
     access: RoomAccess
 
@@ -44,9 +44,7 @@ class RoomTimer(BaseModel):
     ends_at: datetime
 
 
-class RoomDetail(BaseModel):
-    id: UUID
-    name: str
+class RoomDetail(RoomMetadata):
     is_open: bool
     members: list[RoomMember]
     next_offset: int | None
@@ -119,7 +117,7 @@ def timer_for(room: StudyRoom) -> RoomTimer | None:
     )
 
 
-@router.get("", summary="List open study rooms and rooms you belong to")
+@router.get("", summary="List open public study rooms and rooms you belong to")
 def list_rooms(
     reader: Reader,
     response: Response,
@@ -133,7 +131,7 @@ def list_rooms(
         .outerjoin(StudyRoomJoinRequest, and_(
             StudyRoomJoinRequest.room_id == StudyRoom.id, StudyRoomJoinRequest.user_id == reader.id,
         ))
-        .where(User.is_active, or_(StudyRoom.is_open, StudyRoomMember.user_id.is_not(None)))
+        .where(User.is_active, or_(PUBLIC_REQUESTS_ALLOWED, StudyRoomMember.user_id.is_not(None)))
         .order_by((StudyRoom.host_id == reader.id).desc(), StudyRoom.created_at.desc(), StudyRoom.id.desc())
         .offset(offset)
         .limit(limit + 1)
@@ -141,7 +139,7 @@ def list_rooms(
     with study_transaction() as session:
         rows = session.execute(statement).all()
         items = [RoomSummary(
-            id=room.id, name=room.name, is_open=room.is_open,
+            id=room.id, name=room.name, description=room.description, visibility=room.visibility, is_open=room.is_open,
             access=access_for(room, reader.id, member_id, request_status),
         ) for room, member_id, request_status in rows[:limit]]
 
@@ -181,6 +179,8 @@ def read_room(
         detail = RoomDetail(
             id=room.id,
             name=room.name,
+            description=room.description,
+            visibility=room.visibility,
             is_open=room.is_open,
             members=[
                 RoomMember(user_id=user_id, display_name=email.partition("@")[0], is_host=user_id == room.host_id)
@@ -228,12 +228,12 @@ def set_room_availability(room_id: UUID, availability: RoomAvailability, host: R
     return availability
 
 
-@router.put("/{room_id}/join-request", summary="Request membership in an open room")
+@router.put("/{room_id}/join-request", summary="Request membership in an open public room")
 def request_to_join(room_id: UUID, reader: Reader, response: Response) -> AccessStatus:
     with study_transaction() as session:
         # Serialize availability changes and membership decisions with new requests.
         room = session.scalar(select(StudyRoom).join(User, User.id == StudyRoom.host_id).where(
-            StudyRoom.id == room_id, StudyRoom.is_open, User.is_active,
+            StudyRoom.id == room_id, PUBLIC_REQUESTS_ALLOWED, User.is_active,
         ).with_for_update(of=StudyRoom))
         if room is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Study room not found")

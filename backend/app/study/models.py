@@ -9,6 +9,7 @@ from app.auth.models import User
 from app.database import Base
 
 JoinRequestStatus = Literal["pending", "approved", "declined"]
+RoomVisibility = Literal["public", "private"]
 
 
 class StudyRoom(Base):
@@ -16,6 +17,8 @@ class StudyRoom(Base):
     __table_args__ = (
         sa.UniqueConstraint("host_id", "request_key", name="uq_study_rooms_host_request"),
         sa.CheckConstraint("length(trim(name)) > 0", name="ck_study_rooms_name"),
+        sa.CheckConstraint("length(trim(description)) > 0", name="ck_study_rooms_description"),
+        sa.CheckConstraint("visibility IN ('public', 'private')", name="ck_study_rooms_visibility"),
         sa.CheckConstraint(
             "(timer_started_at IS NULL AND timer_ends_at IS NULL) OR "
             "(timer_started_at IS NOT NULL AND timer_ends_at IS NOT NULL AND timer_ends_at > timer_started_at)",
@@ -25,6 +28,8 @@ class StudyRoom(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(sa.String(80))
+    description: Mapped[str | None] = mapped_column(sa.String(500))
+    visibility: Mapped[RoomVisibility] = mapped_column(sa.String(7), server_default="public")
     host_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id))
     request_key: Mapped[UUID]
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now())

@@ -69,7 +69,7 @@ export function DocumentRow({ item, accessToken, onSessionExpired, onOpen }: Pro
           disabled={downloading}
           onClick={() => void download()}
         >
-          <span aria-hidden="true">↓</span> {downloading ? 'Downloading…' : 'Download PDF'}
+          <span aria-hidden="true"></span> {downloading ? 'Downloading…' : 'Download PDF'}
         </button>
       </div>
       {failed && <p className="catalogue-download-error" role="alert">Could not download this PDF. Try again.</p>}
