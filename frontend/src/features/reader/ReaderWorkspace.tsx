@@ -4,6 +4,7 @@ import type { AuthSession } from '../auth/api';
 import type { CatalogueDocument } from '../catalogue/api';
 import { Catalogue } from '../catalogue/Catalogue';
 import { AtTheTable } from '../study/AtTheTable';
+import { RoomBoard } from '../study/board/RoomBoard';
 import { PrivateRoomInvite, PublicRoomCode } from '../study/RoomSharing';
 import { StudyNotifications } from '../study/StudyNotifications';
 import { StudyRooms, type OpenedStudyRoom } from '../study/StudyRooms';
@@ -149,10 +150,15 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
                 <button type="button" onClick={() => navigate('study')}>Browse rooms</button>
               </section>
             ))}
-            {showingRoom && openRoom.isHost && roomDetail?.visibility === 'private' && (
-              <PrivateRoomInvite key={`invite-${openRoom.id}`} roomId={openRoom.id} accessToken={session.accessToken} onSessionExpired={onSessionExpired} />
+            {showingRoom && (
+              <RoomBoard
+                key={`board-${openRoom.id}`}
+                roomId={openRoom.id}
+                accessToken={session.accessToken}
+                viewerId={session.account.id}
+                onSessionExpired={onSessionExpired}
+              />
             )}
-            {showingRoom && roomDetail?.join_code && <PublicRoomCode key={`code-${openRoom.id}`} code={roomDetail.join_code} />}
             {view === 'library' && !openDocument && (
               <div className="reader-intro">
                 <h1 ref={heading} tabIndex={-1}>Library</h1>
@@ -204,15 +210,21 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
             )}
           </div>
           {showTable && (
-            <AtTheTable
-              roomName={roomName}
-              viewerId={session.account.id}
-              memberPage={roomSession.memberPage}
-              offset={memberOffset}
-              failed={roomSession.failed}
-              onPage={setMemberOffset}
-              onRefresh={roomSession.refresh}
-            />
+            <div className="reader-room-sidebar">
+              <AtTheTable
+                roomName={roomName}
+                viewerId={session.account.id}
+                memberPage={roomSession.memberPage}
+                offset={memberOffset}
+                failed={roomSession.failed}
+                onPage={setMemberOffset}
+                onRefresh={roomSession.refresh}
+              />
+              {showingRoom && openRoom.isHost && roomDetail?.visibility === 'private' && (
+                <PrivateRoomInvite key={openRoom.id} roomId={openRoom.id} accessToken={session.accessToken} onSessionExpired={onSessionExpired} />
+              )}
+              {showingRoom && roomDetail?.join_code && <PublicRoomCode key={openRoom.id} code={roomDetail.join_code} />}
+            </div>
           )}
         </main>
       </div>

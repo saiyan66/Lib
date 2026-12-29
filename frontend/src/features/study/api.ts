@@ -34,7 +34,7 @@ export const INVITATION_PAGE_SIZE = 20;
 const roomsPath = '/api/v1/study-rooms';
 const invitationsPath = '/api/v1/study-room-invitations';
 
-function studyRequest<Result>(path: string, accessToken: string, abort: AbortSignal, options: RequestInit = {}): Promise<Result> {
+export function studyRequest<Result>(path: string, accessToken: string, abort: AbortSignal, options: RequestInit = {}): Promise<Result> {
   return withDeadline(abort, 10_000, async (signal) => {
     const headers = new Headers(options.headers);
     headers.set('Authorization', `Bearer ${accessToken}`);

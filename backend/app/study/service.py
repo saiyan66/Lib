@@ -8,8 +8,9 @@ from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import AuthenticatedAccount, get_current_user
+from app.auth.models import User
 from app.database import engine
-from app.study.models import StudyRoom
+from app.study.models import StudyRoom, StudyRoomMember
 
 Reader = Annotated[AuthenticatedAccount, Depends(get_current_user)]
 
@@ -21,6 +22,15 @@ def study_transaction():
             yield session
     except (OperationalError, TimeoutError) as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+
+
+def member_room_query(room_id: UUID, reader_id: UUID):
+    return (
+        select(StudyRoom)
+        .join(StudyRoomMember, StudyRoomMember.room_id == StudyRoom.id)
+        .join(User, User.id == StudyRoom.host_id)
+        .where(StudyRoom.id == room_id, StudyRoomMember.user_id == reader_id, User.is_active)
+    )
 
 
 def hosted_room(session: Session, room_id: UUID, host_id: UUID, *, lock: bool = False) -> StudyRoom:

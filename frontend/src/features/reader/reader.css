@@ -191,6 +191,25 @@
   max-width: none;
 }
 
+.reader-room-sidebar {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.reader-room-sidebar .study-sharing {
+  min-width: 0;
+  padding: 1.15rem 1.25rem;
+}
+
+.reader-room-sidebar .study-sharing h2 {
+  font-size: 1.25rem;
+}
+
+.reader-room-sidebar .study-room-code {
+  font-size: 0.86rem;
+}
+
 .reader-intro {
   margin-bottom: 1.25rem;
 }
