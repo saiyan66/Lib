@@ -1,0 +1,165 @@
+.room-board {
+  position: relative;
+  border: 1px solid var(--reader-line);
+  border-radius: 0.95rem;
+  background: var(--reader-surface);
+}
+
+.board-header,
+.board-tools,
+.board-modes,
+.board-colors,
+.board-text {
+  display: flex;
+  align-items: center;
+}
+
+.board-header,
+.board-tools {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+
+.board-header {
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--reader-line);
+}
+
+.board-header h2 {
+  font: 400 1.35rem / 1.2 var(--reader-serif);
+}
+
+.room-board button {
+  background: transparent;
+  color: var(--reader-muted);
+  border: 0;
+  border-radius: 1.5rem;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.board-modes {
+  padding: 0.15rem;
+  background: var(--reader-rail);
+  border-radius: 1.5rem;
+}
+
+.board-modes button[aria-pressed='true'],
+.board-text button {
+  background: var(--reader-olive);
+  color: var(--reader-surface);
+}
+
+.board-colors button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
+
+.board-colors button::before {
+  content: '';
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.board-colors button[aria-pressed='true']::before,
+.board-colors button:hover::before {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
+
+.board-undo:enabled:hover,
+.room-board p button {
+  text-decoration: underline;
+}
+
+.board-text {
+  gap: 0.5rem;
+  padding: 0.6rem;
+  border-bottom: 1px solid var(--reader-line);
+}
+
+.board-text input {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--reader-line);
+  border-radius: 0.5rem;
+  background: var(--reader-surface);
+  color: inherit;
+  padding: 0.45rem 0.65rem;
+  font: inherit;
+}
+
+.board-paper {
+  position: relative;
+  border-radius: 0 0 0.95rem 0.95rem;
+  background: radial-gradient(circle, #dcd2bf 0.9px, transparent 1px) center / 1.15rem 1.15rem;
+}
+
+.board-paper svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 900 / 480;
+  user-select: none;
+  touch-action: pinch-zoom;
+}
+
+.board-place {
+  cursor: text;
+}
+
+.board-draw {
+  cursor: crosshair;
+}
+
+.board-hint,
+.board-saving {
+  position: absolute;
+  pointer-events: none;
+  color: var(--reader-muted);
+  background: var(--reader-surface);
+  font-size: 0.85rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.5rem;
+}
+
+.board-hint {
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  text-align: center;
+}
+
+.board-saving {
+  bottom: 0.35rem;
+  right: 0.35rem;
+}
+
+.room-board p {
+  margin: 0;
+  padding: 0.3rem 1rem;
+  font-size: 0.9rem;
+  color: #8c3021;
+}
+
+@media (max-width: 440px) {
+  .board-header {
+    padding: 0.6rem;
+  }
+
+  .board-tools {
+    width: 100%;
+    gap: 0.2rem;
+  }
+
+  .board-modes button,
+  .board-undo {
+    padding-inline: 0.55rem;
+  }
+}

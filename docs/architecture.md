@@ -116,6 +116,7 @@ Treat each numbered item within a phase as a separate slice. For each slice, rec
 4. **Start a shared timer.** `POST /api/v1/study-rooms/{room_id}/timer/start` lets the host start a 25-minute round. PostgreSQL stores a pair of timestamps on the room, and a row lock ensures concurrent starts reuse the running round. Libby refreshes the UTC timer window and server time with the room's existing polling. The countdown uses elapsed time in the browser so each member's device clock can be set differently.
 5. **Share an open public room.** The host sees a copyable code in the room view. The code encodes the existing room ID and `PUT /api/v1/study-rooms/join-by-code` uses the same availability, approval, and retry rules as directory requests.
 6. **Invite a reader to a private room.** The host enters the reader's registered email. PostgreSQL stores one invitation per room and recipient. The top-right Notifications panel loads the recipient's pending invitations on open and refresh. Accepting an invitation and creating membership happen in one transaction.
+7. **Share a board.** Room members can draw and add text on a common 900 × 480 coordinate grid. Each completed mark has its own UUID, so a retry leaves one copy. PostgreSQL orders edits by room revision. While a room is open, the board requests changes since its last revision every 1.5 seconds. Undo removes the author’s own mark and keeps a record of the deletion so other browsers can remove it too.
 
 ### 5. Document Q&A
 

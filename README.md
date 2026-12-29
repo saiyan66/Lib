@@ -1,5 +1,3 @@
-# Libby
-
 ## Run Locally
 
 Start Docker Desktop in Linux containers mode, or use Docker Engine with the Compose plugin. Run these commands in PowerShell.

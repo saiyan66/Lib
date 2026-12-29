@@ -3,6 +3,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.auth.models import User
@@ -35,6 +36,7 @@ class StudyRoom(Base):
     request_key: Mapped[UUID]
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now())
     is_open: Mapped[bool] = mapped_column(server_default=sa.true())
+    board_revision: Mapped[int] = mapped_column(sa.BigInteger, server_default="0")
     timer_started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     timer_ends_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
@@ -44,6 +46,19 @@ class StudyRoomMember(Base):
 
     room_id: Mapped[UUID] = mapped_column(sa.ForeignKey(StudyRoom.id, ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id, ondelete="CASCADE"), primary_key=True, index=True)
+
+
+class BoardItem(Base):
+    __tablename__ = "study_board_items"
+    __table_args__ = (
+        sa.UniqueConstraint("room_id", "revision", name="uq_study_board_revision"),
+    )
+
+    room_id: Mapped[UUID] = mapped_column(sa.ForeignKey(StudyRoom.id, ondelete="CASCADE"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    author_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id, ondelete="CASCADE"))
+    revision: Mapped[int] = mapped_column(sa.BigInteger)
+    content: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class StudyRoomJoinRequest(Base):

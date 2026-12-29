@@ -12,7 +12,7 @@ from app.auth.models import User
 from app.study.codes import room_code, room_id_from_code
 from app.study.models import JoinRequestStatus, StudyRoom, StudyRoomJoinRequest, StudyRoomMember
 from app.study.schemas import RoomMetadata
-from app.study.service import Reader, hosted_room, study_transaction
+from app.study.service import Reader, hosted_room, member_room_query, study_transaction
 
 router = APIRouter(prefix="/api/v1/study-rooms", tags=["Study rooms"])
 RoomAccess = Literal["available", "host", "member", "pending", "declined"]
@@ -140,10 +140,7 @@ def read_room(
 ) -> RoomDetail:
     with study_transaction() as session:
         result = session.execute(
-            select(StudyRoom, func.statement_timestamp())
-            .join(StudyRoomMember, StudyRoomMember.room_id == StudyRoom.id)
-            .join(User, User.id == StudyRoom.host_id)
-            .where(StudyRoom.id == room_id, StudyRoomMember.user_id == reader.id, User.is_active)
+            member_room_query(room_id, reader.id).add_columns(func.statement_timestamp())
         ).one_or_none()
         if result is None:
             raise HTTPException(
