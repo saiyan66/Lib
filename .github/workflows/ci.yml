@@ -3,6 +3,8 @@ name: Libby CI
 on:
   push:
     branches: [dev]
+  pull_request:
+    branches: [dev, main]
 
 permissions:
   contents: read
