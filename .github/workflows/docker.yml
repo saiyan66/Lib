@@ -1,0 +1,28 @@
+name: Docker build
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build-images:
+    runs-on: ubuntu-latest
+    # Compose requires these values when reading the configuration.
+    env:
+      POSTGRES_PASSWORD: ci-build-only
+      JWT_SECRET: ci-build-only-placeholder-for-compose
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build frontend image
+        run: docker compose build web
+
+      - name: Build shared backend image
+        run: docker compose build migrate
