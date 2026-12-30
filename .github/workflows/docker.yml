@@ -1,6 +1,7 @@
 name: Docker build
 
 on:
+  workflow_call:
   push:
     branches: [dev]
   pull_request:
