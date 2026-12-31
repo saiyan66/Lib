@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { SessionExpiredError } from '../auth/api';
-import { loadReadingPdf, ReadingVersionChangedError, saveReadingPage, type CatalogueDocument } from '../catalogue/api';
+import { loadReadingPdf, ReadingVersionChangedError, saveReadingProgress, type CatalogueDocument } from '../catalogue/api';
 import { DocumentQuestions } from '../document-qa/DocumentQuestions';
 import './pdf-reader.css';
 
 type Props = {
   item: CatalogueDocument;
   accessToken: string;
+  backLabel: string;
   onBack: () => void;
   onSessionExpired: () => void;
   onSavingChange: (saving: boolean) => void;
@@ -73,7 +74,7 @@ function PdfPage({ pdf, page }: { pdf: PDFDocumentProxy; page: number }) {
   );
 }
 
-export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavingChange }: Props) {
+export function PdfReader({ item, accessToken, backLabel, onBack, onSessionExpired, onSavingChange }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const pageControls = useRef<HTMLDivElement>(null);
   const saveRequest = useRef<AbortController | null>(null);
@@ -81,11 +82,39 @@ export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavin
   const [page, setPage] = useState(1);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'failed' | 'open-failed'>('idle');
   const [versionChanged, setVersionChanged] = useState(false);
 
   useEffect(() => heading.current?.focus(), []);
-  useEffect(() => () => saveRequest.current?.abort(), []);
+  useEffect(() => () => {
+    if (saveRequest.current) {
+      saveRequest.current.abort();
+      onSavingChange(false);
+    }
+  }, [onSavingChange]);
+
+  const savePosition = useCallback(async (version: string, position: number | 'open') => {
+    if (saveRequest.current) return;
+    const controller = new AbortController();
+    saveRequest.current = controller;
+    setSaveStatus('saving');
+    onSavingChange(true);
+    try {
+      await saveReadingProgress(item.id, version, position, accessToken, controller.signal);
+      if (!controller.signal.aborted) setSaveStatus(position === 'open' ? 'idle' : 'saved');
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof SessionExpiredError) onSessionExpired();
+      else if (error instanceof ReadingVersionChangedError) {
+        setVersionChanged(true);
+        setSaveStatus('idle');
+      } else setSaveStatus(position === 'open' ? 'open-failed' : 'failed');
+    } finally {
+      saveRequest.current = null;
+      if (!controller.signal.aborted) onSavingChange(false);
+    }
+  }, [item.id, accessToken, onSessionExpired, onSavingChange]);
+
   useEffect(() => {
     const controller = new AbortController();
     let task: PDFDocumentLoadingTask | undefined;
@@ -110,6 +139,7 @@ export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavin
         if (document.numPages !== file.pageCount) throw new Error('PDF page count changed');
         setPage(Math.min(file.page, document.numPages));
         setPdf({ pdf: document, version: file.version });
+        void savePosition(file.version, 'open');
       } catch (error) {
         if (controller.signal.aborted) return;
         if (error instanceof SessionExpiredError) onSessionExpired();
@@ -122,7 +152,7 @@ export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavin
       controller.abort();
       void task?.destroy().catch(() => {});
     };
-  }, [item.id, accessToken, onSessionExpired, attempt]);
+  }, [item.id, accessToken, onSessionExpired, attempt, savePosition]);
 
   function reopen() {
     setPdf(null);
@@ -132,32 +162,14 @@ export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavin
     setAttempt((previous) => previous + 1);
   }
 
-  async function turnTo(next: number) {
+  function turnTo(next: number) {
     if (!pdf || saveRequest.current || versionChanged || !Number.isInteger(next) || next < 1 || next > pdf.pdf.numPages) return;
-    const controller = new AbortController();
-    saveRequest.current = controller;
     setPage(next);
-    setSaveStatus('saving');
-    onSavingChange(true);
-
-    try {
-      await saveReadingPage(item.id, pdf.version, next, accessToken, controller.signal);
-      if (!controller.signal.aborted) setSaveStatus('saved');
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (error instanceof SessionExpiredError) onSessionExpired();
-      else if (error instanceof ReadingVersionChangedError) {
-        setVersionChanged(true);
-        setSaveStatus('idle');
-      } else setSaveStatus('failed');
-    } finally {
-      saveRequest.current = null;
-      if (!controller.signal.aborted) onSavingChange(false);
-    }
+    void savePosition(pdf.version, next);
   }
 
   function goToCitation(next: number) {
-    if (next !== page) void turnTo(next);
+    if (next !== page) turnTo(next);
     window.requestAnimationFrame(() => {
       pageControls.current?.focus({ preventScroll: true });
       pageControls.current?.scrollIntoView({ block: 'start' });
@@ -168,7 +180,7 @@ export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavin
 
   return (
     <section className="pdf-reader" aria-labelledby="pdf-title">
-      <button type="button" className="pdf-back" disabled={saving} onClick={onBack}>Back to library</button>
+      <button type="button" className="pdf-back" disabled={saving} onClick={onBack}>{backLabel}</button>
       <div className="reader-intro">
         <h1 id="pdf-title" ref={heading} tabIndex={-1}>{item.title}</h1>
       </div>
@@ -194,9 +206,9 @@ export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavin
             onSessionExpired={onSessionExpired}
           />
           <div className="pdf-controls" ref={pageControls} tabIndex={-1} role="group" aria-label="Page controls">
-            <button type="button" aria-disabled={saving || page === 1 || versionChanged} onClick={() => void turnTo(page - 1)}>Previous page</button>
+            <button type="button" aria-disabled={saving || page === 1 || versionChanged} onClick={() => turnTo(page - 1)}>Previous page</button>
             <span aria-live="polite">Page {page} of {pdf.pdf.numPages}</span>
-            <button type="button" aria-disabled={saving || page === pdf.pdf.numPages || versionChanged} onClick={() => void turnTo(page + 1)}>Next page</button>
+            <button type="button" aria-disabled={saving || page === pdf.pdf.numPages || versionChanged} onClick={() => turnTo(page + 1)}>Next page</button>
           </div>
           <div className="pdf-save-status" role="status">
             {versionChanged ? (
@@ -205,8 +217,11 @@ export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavin
               <>
                 {saving && 'Saving page…'}
                 {saveStatus === 'saved' && 'Page saved.'}
+                {saveStatus === 'open-failed' && (
+                  <>Could not record this reading session. <button type="button" onClick={() => void savePosition(pdf.version, 'open')}>Retry save</button></>
+                )}
                 {saveStatus === 'failed' && (
-                  <>Could not save your page. <button type="button" onClick={() => void turnTo(page)}>Retry save</button></>
+                  <>Could not save your page. <button type="button" onClick={() => turnTo(page)}>Retry save</button></>
                 )}
               </>
             )}

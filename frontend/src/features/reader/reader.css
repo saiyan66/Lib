@@ -88,8 +88,27 @@
   align-items: center;
   gap: 0.6rem;
   margin-top: auto;
-  padding-top: 0.9rem;
+  padding: 0.9rem 0 0;
+  border: 0;
   border-top: 1px solid var(--reader-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--reader-ink);
+  text-align: left;
+}
+
+.reader-account:hover .reader-account-email,
+.reader-account[aria-current='page'] .reader-account-email {
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+
+.reader-profile p {
+  overflow-wrap: anywhere;
+}
+
+.reader-profile + .currently-reading {
+  max-width: 50rem;
 }
 
 .reader-avatar {
@@ -345,7 +364,7 @@
   }
 
   .reader-account {
-    padding: 0;
+    padding: 0.25rem 0;
     border: 0;
     color: var(--reader-muted);
   }
