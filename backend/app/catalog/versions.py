@@ -1,20 +1,23 @@
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import SQLColumnExpression, select
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Document, DocumentVersion
 
 
-def readable_version(document_id: UUID):
+def latest_stored_version(document_id: UUID | SQLColumnExpression[UUID]):
     return (
         select(DocumentVersion)
-        .join(Document)
-        .where(Document.id == document_id, Document.is_published, DocumentVersion.stored_at.is_not(None))
+        .where(DocumentVersion.document_id == document_id, DocumentVersion.stored_at.is_not(None))
         .order_by(DocumentVersion.version_number.desc())
         .limit(1)
     )
+
+
+def readable_version(document_id: UUID):
+    return latest_stored_version(document_id).join(Document).where(Document.is_published)
 
 
 def require_current_version(

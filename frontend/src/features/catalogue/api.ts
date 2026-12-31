@@ -66,12 +66,13 @@ export function loadReadingPdf(id: string, accessToken: string, abort: AbortSign
   });
 }
 
-export function saveReadingPage(id: string, version: string, page: number, accessToken: string, abort: AbortSignal) {
+export function saveReadingProgress(id: string, version: string, position: number | 'open', accessToken: string, abort: AbortSignal) {
+  const progress = position === 'open' ? { action: 'open' } : { page: position };
   return withDeadline(abort, 10_000, async (signal) => {
     await catalogueRequest(`/api/v1/documents/${encodeURIComponent(id)}/progress`, accessToken, signal, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ version_id: version, page }),
+      body: JSON.stringify({ version_id: version, ...progress }),
     });
   });
 }

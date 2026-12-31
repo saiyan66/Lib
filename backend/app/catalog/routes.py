@@ -1,10 +1,11 @@
+from datetime import datetime
 from io import BytesIO
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile, status
-from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import select, update
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError, TimeoutError
 from sqlalchemy.orm import Session
@@ -13,7 +14,7 @@ from app.auth.dependencies import AuthenticatedAccount, get_current_user, requir
 from app.catalog.models import Document, DocumentKind, DocumentVersion, ReadingProgress
 from app.catalog.storage import StorageUnavailable, object_is_stored, read_pdf
 from app.catalog.uploads import InvalidPdf, count_pdf_pages, finish_upload, reserve_upload, validate_pdf
-from app.catalog.versions import readable_version, require_current_version
+from app.catalog.versions import latest_stored_version, readable_version, require_current_version
 from app.database import engine
 from app.indexing.models import DocumentIndexJob
 from app.indexing.search import SearchExcerpt, SearchIndexStatus, index_status_for, search_pages
@@ -40,8 +41,32 @@ class UploadedDocument(DocumentSummary):
 
 
 class ProgressUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     version_id: UUID
     page: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)]
+
+
+class ReadingOpened(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version_id: UUID
+    action: Literal["open"]
+
+
+class ReadingSummary(DocumentSummary):
+    version_id: UUID
+    page: int
+    page_count: int
+    last_read_at: datetime | None
+
+    @computed_field
+    @property
+    def percentage(self) -> int:
+        return self.page * 100 // self.page_count
+
+
+class ReadingPage(BaseModel):
+    items: list[ReadingSummary]
+    next_offset: int | None
 
 
 class PageSearch(BaseModel):
@@ -169,6 +194,44 @@ def list_documents(
     )
 
 
+@router.get("/currently-reading", summary="List your saved reading positions, most recent first")
+def currently_reading(
+    reader: Annotated[AuthenticatedAccount, Depends(get_current_user)],
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
+) -> ReadingPage:
+    current_version = latest_stored_version(Document.id).with_only_columns(
+        DocumentVersion.id,
+    ).correlate(Document).scalar_subquery()
+    statement = (
+        PUBLISHED_DOCUMENTS.add_columns(
+            ReadingProgress.version_id, ReadingProgress.page, DocumentVersion.page_count, ReadingProgress.last_read_at,
+        )
+        .join(DocumentVersion, DocumentVersion.document_id == Document.id)
+        .join(ReadingProgress, ReadingProgress.version_id == DocumentVersion.id)
+        .where(
+            ReadingProgress.user_id == reader.id,
+            DocumentVersion.id == current_version,
+            DocumentVersion.page_count.is_not(None),
+        )
+        .order_by(ReadingProgress.last_read_at.desc().nulls_last(), ReadingProgress.version_id)
+        .offset(offset)
+        .limit(limit + 1)
+    )
+    try:
+        with Session(engine) as session:
+            rows = session.execute(statement).mappings().all()
+    except (OperationalError, TimeoutError) as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+
+    response.headers["Cache-Control"] = "no-store"
+    return ReadingPage(
+        items=[ReadingSummary.model_validate(row) for row in rows[:limit]],
+        next_offset=offset + limit if len(rows) > limit else None,
+    )
+
+
 @router.get(
     "/{document_id}",
     dependencies=[Depends(get_current_user)],
@@ -273,7 +336,7 @@ def download_document(
 @router.put(
     "/{document_id}/progress",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Save your page in a published PDF",
+    summary="Record a PDF open or save your page",
     responses={
         401: {"description": "Invalid or missing access token"},
         404: {"description": "Published PDF not found"},
@@ -283,7 +346,7 @@ def download_document(
 )
 def save_progress(
     document_id: UUID,
-    progress: ProgressUpdate,
+    progress: ProgressUpdate | ReadingOpened,
     reader: Annotated[AuthenticatedAccount, Depends(get_current_user)],
 ) -> Response:
     try:
@@ -293,13 +356,20 @@ def save_progress(
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "Published PDF not found")
             if version.id != progress.version_id or version.page_count is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, "Open the current PDF version before saving progress")
-            if progress.page > version.page_count:
+            page = progress.page if isinstance(progress, ProgressUpdate) else 1
+            if page > version.page_count:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Page is outside the PDF")
 
-            statement = insert(ReadingProgress).values(user_id=reader.id, version_id=version.id, page=progress.page)
+            statement = insert(ReadingProgress).values(
+                user_id=reader.id, version_id=version.id, page=page, last_read_at=func.clock_timestamp(),
+            )
+            # An open can arrive after another tab has saved a later page.
+            changes = {"last_read_at": func.clock_timestamp()}
+            if isinstance(progress, ProgressUpdate):
+                changes["page"] = statement.excluded.page
             session.execute(statement.on_conflict_do_update(
                 index_elements=[ReadingProgress.user_id, ReadingProgress.version_id],
-                set_={"page": statement.excluded.page},
+                set_=changes,
             ))
     except (OperationalError, TimeoutError) as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error

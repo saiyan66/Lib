@@ -55,10 +55,14 @@ class DocumentVersion(Base):
 
 class ReadingProgress(Base):
     __tablename__ = "reading_progress"
-    __table_args__ = (sa.CheckConstraint("page > 0", name="ck_reading_progress_page"),)
+    __table_args__ = (
+        sa.CheckConstraint("page > 0", name="ck_reading_progress_page"),
+        sa.Index("ix_reading_progress_recent", "user_id", sa.desc("last_read_at").nulls_last(), "version_id"),
+    )
 
     user_id: Mapped[UUID] = mapped_column(sa.ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
     version_id: Mapped[UUID] = mapped_column(
         sa.ForeignKey(DocumentVersion.id, ondelete="CASCADE"), primary_key=True, index=True,
     )
     page: Mapped[int]
+    last_read_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
