@@ -12,6 +12,17 @@ export type CataloguePage = {
   next_offset: number | null;
 };
 
+export type ReadingItem = CatalogueDocument & {
+  page: number;
+  page_count: number;
+  percentage: number;
+};
+
+type ReadingPage = {
+  items: ReadingItem[];
+  next_offset: number | null;
+};
+
 export class ReadingVersionChangedError extends Error {}
 
 async function catalogueRequest(path: string, accessToken: string, signal: AbortSignal, options: RequestInit = {}) {
@@ -33,6 +44,15 @@ async function catalogueRequest(path: string, accessToken: string, signal: Abort
 export function loadCatalogue(accessToken: string, offset: number, abort: AbortSignal): Promise<CataloguePage> {
   return withDeadline(abort, 10_000, async (signal) => {
     const response = await catalogueRequest(`/api/v1/documents?offset=${offset}`, accessToken, signal);
+    return response.json();
+  });
+}
+
+export function loadCurrentlyReading(accessToken: string, limit: number, offset: number, abort: AbortSignal): Promise<ReadingPage> {
+  return withDeadline(abort, 10_000, async (signal) => {
+    const response = await catalogueRequest(
+      `/api/v1/documents/currently-reading?limit=${limit}&offset=${offset}`, accessToken, signal,
+    );
     return response.json();
   });
 }

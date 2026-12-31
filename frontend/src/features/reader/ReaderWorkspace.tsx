@@ -3,6 +3,7 @@ import { ManageDocuments } from '../admin/ManageDocuments';
 import type { AuthSession } from '../auth/api';
 import type { CatalogueDocument } from '../catalogue/api';
 import { Catalogue } from '../catalogue/Catalogue';
+import { CurrentlyReading } from '../catalogue/CurrentlyReading';
 import { AtTheTable } from '../study/AtTheTable';
 import { RoomBoard } from '../study/board/RoomBoard';
 import { PrivateRoomInvite, PublicRoomCode } from '../study/RoomSharing';
@@ -19,7 +20,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-type WorkspaceView = 'home' | 'library' | 'study' | 'design' | 'manage';
+type WorkspaceView = 'home' | 'library' | 'study' | 'design' | 'manage' | 'profile';
 
 function greetingForLocalTime() {
   const hour = new Date().getHours();
@@ -44,6 +45,7 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
   const studying = view === 'study';
   const onShelf = view === 'home' || view === 'library';
   const showingHome = view === 'home' && openDocument === null;
+  const showingProfile = view === 'profile' && openDocument === null;
   const showingRoom = studying && openRoom !== null;
   const showTable = showingHome || showingRoom;
   const roomSession = useStudyRoom({
@@ -83,10 +85,18 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
           <button type="button" disabled={savingPage} aria-current={onShelf || studying ? 'page' : undefined} onClick={() => navigate('home')}>Reading room</button>
           <button type="button" className="reader-design-tab" disabled={savingPage} aria-current={view === 'design' ? 'page' : undefined} onClick={() => navigate('design')}>Design</button>
         </nav>
-        <div className="reader-account">
+        <button
+          type="button"
+          className="reader-account"
+          aria-label="Profile"
+          title="Profile"
+          aria-current={view === 'profile' ? 'page' : undefined}
+          disabled={savingPage}
+          onClick={() => navigate('profile')}
+        >
           <span className="reader-avatar" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span>
           <span className="reader-account-email">{email}</span>
-        </div>
+        </button>
       </aside>
 
       <div className="reader-body">
@@ -164,17 +174,33 @@ export function ReaderWorkspace({ session, onSessionExpired, onSignOut }: Props)
                 <h1 ref={heading} tabIndex={-1}>Library</h1>
               </div>
             )}
+            {showingProfile && (
+              <div className="reader-intro reader-profile">
+                <h1 ref={heading} tabIndex={-1}>Profile</h1>
+                <p>{email}</p>
+              </div>
+            )}
+            {(showingHome || showingProfile) && (
+              <CurrentlyReading
+                key={view}
+                accessToken={session.accessToken}
+                onSessionExpired={onSessionExpired}
+                onOpen={setOpenDocument}
+                onViewAll={showingHome ? () => navigate('profile') : undefined}
+              />
+            )}
             {onShelf && (
               <div hidden={openDocument !== null}>
                 <Catalogue key={catalogueRevision} accessToken={session.accessToken} onSessionExpired={onSessionExpired} onOpen={setOpenDocument} />
               </div>
             )}
-            {onShelf && openDocument && (
+            {(onShelf || view === 'profile') && openDocument && (
               <PdfReader
                 key={openDocument.id}
                 item={openDocument}
                 accessToken={session.accessToken}
-                onBack={() => navigate('library')}
+                backLabel={view === 'profile' ? 'Back to profile' : view === 'home' ? 'Back to study room' : 'Back to library'}
+                onBack={() => navigate(view)}
                 onSessionExpired={onSessionExpired}
                 onSavingChange={setSavingPage}
               />

@@ -9,6 +9,7 @@ import './pdf-reader.css';
 type Props = {
   item: CatalogueDocument;
   accessToken: string;
+  backLabel: string;
   onBack: () => void;
   onSessionExpired: () => void;
   onSavingChange: (saving: boolean) => void;
@@ -73,7 +74,7 @@ function PdfPage({ pdf, page }: { pdf: PDFDocumentProxy; page: number }) {
   );
 }
 
-export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavingChange }: Props) {
+export function PdfReader({ item, accessToken, backLabel, onBack, onSessionExpired, onSavingChange }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const pageControls = useRef<HTMLDivElement>(null);
   const saveRequest = useRef<AbortController | null>(null);
@@ -179,7 +180,7 @@ export function PdfReader({ item, accessToken, onBack, onSessionExpired, onSavin
 
   return (
     <section className="pdf-reader" aria-labelledby="pdf-title">
-      <button type="button" className="pdf-back" disabled={saving} onClick={onBack}>Back to library</button>
+      <button type="button" className="pdf-back" disabled={saving} onClick={onBack}>{backLabel}</button>
       <div className="reader-intro">
         <h1 id="pdf-title" ref={heading} tabIndex={-1}>{item.title}</h1>
       </div>
